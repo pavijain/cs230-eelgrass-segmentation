@@ -1,0 +1,40 @@
+# Data (unpublished dataset; never commit)
+data/
+images/
+masks/
+annotations/
+*.png
+*.jpg
+*.jpeg
+*.tif
+*.tiff
+split*.csv
+# Checkpoints and caches
+*.pt
+*.pth
+*.ckpt
+*.npy
+*.npz
+runs/
+caches/
+# Logs and outputs
+logs/
+*.log
+*.out
+*.err
+# Python / environments
+__pycache__/
+*.pyc
+.venv/
+venv/
+# LaTeX build artefacts
+*.aux
+*.bbl
+*.blg
+*.out
+*.pdf
+!report/figures/fig1_architecture.pdf
+# Secrets
+.env
+*.pem
+*.key
