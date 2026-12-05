@@ -3,7 +3,7 @@
 Each entry: constructor, checkpoint path, input normalisation, training resolution.
 train_res = "512"   -> trained on train_unet.EelgrassDataset 512x512 squashed images
 train_res = "native"-> fine-tuned at native full resolution (train_unet_finetune.py)
-Provenance ("init") is taken from the training scripts / config.json (see agent_reports/worker1/inventory.md).
+Provenance ("init") is taken from the training scripts / config.json.
 """
 import sys
 from pathlib import Path
@@ -81,11 +81,11 @@ MODELS = {
     "dgm2_guided": (_dgm2(True), f"{R}/dgm_v2_guided/best.pt", None, "512", False),
     "detail": (_detail, f"{R}/dual_resolution_detail/best.pt", None, "512", False),
     "uncert": (_uncert, f"{R}/uncertainty_refinement/best.pt", None, "512", False),
-    # last epoch of the native fine-tune (wrapped dict, epoch 50) - selection-optimism check (guide)
+    # last epoch of the native fine-tune (wrapped dict, epoch 50) - selection-optimism check
     "highres_last": (_unet, f"{R}/unet_finetuned_fullres_50ep/last.pt", None, "native", True),
 }
 
-# ---- extension point for new model types (e.g. frozen high-res backbone + head, ARCH_PLAN) ----
+# ---- extension point for new model types (e.g. frozen high-res backbone + head) ----
 # Any module code/registry_*.py may define EXTRA_MODELS = {name: (ctor, ckpt, norm, train_res, essential)}.
 #   ctor() -> nn.Module whose forward(x[B,3,H,W] in [0,1] after `norm`) returns 4-class logits [B,4,H,W]
 #   (a tuple/list -> element 0, a dict -> key "logits" are also accepted by evaluate.Runner).

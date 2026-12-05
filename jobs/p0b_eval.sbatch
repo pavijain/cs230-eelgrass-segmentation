@@ -1,5 +1,5 @@
 #!/bin/bash
-# P0b (worker1): remaining checkpoints + labelled diagnostics. Lower priority; independent of P0a outputs (submit when a slot frees).
+# P0b : remaining checkpoints + labelled diagnostics. Lower priority; independent of P0a outputs (submit when a slot frees).
 #SBATCH --job-name=cs230-p0b-eval
 #SBATCH --partition=gpu
 #SBATCH -G 1
@@ -31,10 +31,10 @@ $EV --models unet40 unet2h unetweighted40 resnet34_40 bnd_aux bnd_guided bnd_mul
     dgm_disagree dgm_multiscale dgm2_control dgm2_guided detail uncert --modes 512squash
 # Explicitly labelled SCALE-MISMATCH diagnostics (512-trained weights run at native res)
 $EV --models baseline512 unet40any --modes native --allow-scale-mismatch
-# 512 baseline with hflip+vflip TTA (high-res TTA is built from the cached views by worker3)
+# 512 baseline with hflip+vflip TTA (high-res TTA is built from the cached views)
 $EV --models baseline512 --modes 512squash --tta
 set -e
-DEST="$HOME/research_lab/cs230_final/agent_reports/worker1/p0_eval"; mkdir -p "$DEST"
+DEST="$HOME/research_lab/cs230_final/results/p0_eval"; mkdir -p "$DEST"
 for d in "$OUT"/*/; do t=$(basename "$d"); mkdir -p "$DEST/$t"; cp "$d/summary.json" "$d/per_image.csv" "$DEST/$t/" 2>/dev/null || true; done
 grep -h "^RESULT" /scratch/users/pavijain/cs230_final/logs/p0b_eval-$SLURM_JOB_ID.out > "$DEST/RESULTS_p0b.txt" || true
 echo "end=$(date -Is)"

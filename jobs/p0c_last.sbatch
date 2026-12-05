@@ -1,6 +1,5 @@
 #!/bin/bash
-# P0c (worker1): selection-optimism check — high-res native fine-tune LAST epoch (50) on val-94, native, no cache.
-# Card: ~/research_lab/cs230_final/experiments/jobs/worker1_P0c.md
+# P0c : selection-optimism check — high-res native fine-tune LAST epoch (50) on val-94, native, no cache.
 #SBATCH --job-name=cs230-p0c-last
 #SBATCH --partition=gpu
 #SBATCH -G 1
@@ -26,6 +25,6 @@ rsync -a --files-from="$DATA/val.txt" "$EEL/images/" "$DATA/images/"
 sed 's/\.png$/_mask.tif/' "$DATA/val.txt" | rsync -a --files-from=- "$EEL/masks/" "$DATA/masks/"
 python -u "$CODE/evaluate.py" --device cuda --workers 3 --data-root "$DATA" \
     --out /scratch/users/pavijain/cs230_final/results/p0_eval --models highres_last --modes native
-DEST="$HOME/research_lab/cs230_final/agent_reports/worker1/p0_eval/highres_last_native"; mkdir -p "$DEST"
+DEST="$HOME/research_lab/cs230_final/results/p0_eval/highres_last_native"; mkdir -p "$DEST"
 cp /scratch/users/pavijain/cs230_final/results/p0_eval/highres_last_native/{summary.json,per_image.csv} "$DEST/"
 echo "end=$(date -Is)"

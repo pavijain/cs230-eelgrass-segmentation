@@ -30,7 +30,7 @@ Cache (--cache; val, or train for the high-res correction-head inputs; never tes
                   (bilinear-logits upsample, align_corners=False, then softmax; exact)
   native views -> <stem>_logits.npy float16 [4,H,W] logits (default; exact on CUDA AMP); tiled/TTA -> <stem>.npy
                   float16 softmax; --cache-dtype u8 -> <stem>.npz uint8 q
-  cache_name follows CACHE_NAMES (names requested by PI/worker3) and a symlink with the plain tag is created.
+  cache_name follows CACHE_NAMES  and a symlink with the plain tag is created.
 """
 import argparse
 import csv
@@ -53,7 +53,7 @@ import metrics as M  # noqa: E402
 SPLIT = EEL / "runs/unet_40ep_anygpu/split.csv"
 VIEWS = {"native": (), "native_hflip": (3,), "native_vflip": (2,), "native_hvflip": (2, 3)}
 MODES = ["512squash", "tiled"] + list(VIEWS)
-# cache directory names agreed with PI / worker3 (val); train caches get a _train suffix
+# cache directory names (val); train caches get a _train suffix
 CACHE_NAMES = {"highres_native": "hires_native", "highres_native_hflip": "hires_hflip",
                "highres_native_vflip": "hires_vflip", "highres_native_hvflip": "hires_hvflip",
                "baseline512_512squash": "baseline512_up", "unet40any_512squash": "unet_40ep_anygpu",

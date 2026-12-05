@@ -1,5 +1,5 @@
 #!/bin/bash
-# Amendment 8 FT-confirm (PI). Array tasks: 0 R600s1, 1 R600s2, 2 U600s0, 3 U600s1, 4 U600s2, 5 R2400s1, 6 R2400s2
+# Amendment 8 FT-confirm. Array tasks: 0 R600s1, 1 R600s2, 2 U600s0, 3 U600s1, 4 U600s2, 5 R2400s1, 6 R2400s2
 #SBATCH --job-name=ft_confirm
 #SBATCH --partition=serc,gpu
 #SBATCH -G 1

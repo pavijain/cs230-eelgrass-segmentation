@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Native-resolution fine-tuning of the high-res eelgrass U-Net: arms C / U / R (CS230 final, worker2). v2.
+"""Native-resolution fine-tuning of the high-res eelgrass U-Net: arms C / U / R (CS230 final). v2.
 
 Derived from ~/eelgrass-unet/unet_higher_resolution_model/train_unet_finetune.py (H13 recipe): same init checkpoint
 (strict load), same model UNet(4, base=32), same loss train_unet.segmentation_loss (CE + 0.5 soft Dice), same

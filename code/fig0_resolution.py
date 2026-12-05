@@ -131,7 +131,7 @@ def main():
            f"harness' bilinear rule, scores only {100 * m['miou']:.1f}% mIoU on this image and recovers "
            f"{100 * rec_small:.0f}% of pixels of 5–25 px epiphyte components (n={int(sel.sum())}); red = pixels whose "
            f"label changes. Masks only, no model. The crop is the {a.crop}×{a.crop} window with the most 5–100 px "
-           f"epiphyte components (box in a). Single image: illustrative; the val-wide ceiling is adversary-a's analysis.")
+           f"epiphyte components (box in a). Single image: illustrative; the val-wide ceiling is computed separately.")
     out.with_suffix(".caption.txt").write_text(cap + "\n")
     print("wrote", out.with_suffix(".pdf"), out.with_suffix(".png"))
 

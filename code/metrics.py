@@ -2,7 +2,7 @@
 
 CLASS MAPPING (Amendment 2): 0 healthy blade, 1 background (lightbox), 2 algae, 3 other epiphytes. Blade = {0,2,3}.
 
-Entry points (API kept stable for worker2/worker3):
+Entry points (stable API):
   confusion(pred, gt)                  -> 4x4 int64, rows = GT, cols = pred
   from_confusion(conf)                 -> dict(iou, dice, miou, mdice, pixel_accuracy); same formulas as train_unet
   image_miou_present(conf)             -> per-image mIoU over classes present in GT or prediction (M8)

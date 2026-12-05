@@ -1,6 +1,6 @@
 #!/bin/bash
-# P0a (worker1): acceptance tests + priority caches. Card: ~/research_lab/cs230_final/experiments/jobs/worker1_P0.md
-# Order (PI): acceptance (high-res native val, cached) -> 512 baseline (+acceptance) + unet_40ep_anygpu (cached)
+# P0a : acceptance tests + priority caches.
+# Order : acceptance (high-res native val, cached) -> 512 baseline (+acceptance) + unet_40ep_anygpu (cached)
 #             -> high-res flip views (each cached) -> last.pt native val -> high-res TRAIN-379 cache.
 # Aborts (exit 3) if an acceptance test fails. Native-view caches = fp16 logits (exact AMP output).
 #SBATCH --job-name=cs230-p0a-eval
@@ -40,14 +40,14 @@ $EV --data-root "$DATA" --models highres --modes native --cache \
 $EV --data-root "$DATA" --models baseline512 --modes 512squash --cache --accept 0.793667 2e-3 grid512
 # 3. Original 512-only CS230 U-Net
 $EV --data-root "$DATA" --models unet40any --modes 512squash --cache
-# 4. High-res flip views (single views, flipped back; worker3 candidate F) -> hires_hflip / hires_vflip / hires_hvflip
+# 4. High-res flip views (single views, flipped back) -> hires_hflip / hires_vflip / hires_hvflip
 $EV --data-root "$DATA" --models highres --modes native_hflip native_vflip native_hvflip --cache
-# 5. Selection-optimism check (guide): last epoch (50) of the native fine-tune, wrapped dict, strict load. No cache.
+# 5. Selection-optimism check: last epoch (50) of the native fine-tune, wrapped dict, strict load. No cache.
 $EV --data-root "$DATA" --models highres_last --modes native
-# 6. High-res TRAIN-379 cache (adversary-b M1-train). One sequential read from $HOME; confusion-only metrics.
+# 6. High-res TRAIN-379 cache (M1-train). One sequential read from $HOME; confusion-only metrics.
 $EV --data-root "$EEL" --split train --metrics conf --models highres --modes native --cache
 
-DEST="$HOME/research_lab/cs230_final/agent_reports/worker1/p0_eval"; mkdir -p "$DEST"
+DEST="$HOME/research_lab/cs230_final/results/p0_eval"; mkdir -p "$DEST"
 for d in "$OUT"/*/; do t=$(basename "$d"); mkdir -p "$DEST/$t"; cp "$d/summary.json" "$d/per_image.csv" "$DEST/$t/" 2>/dev/null || true; done
 grep -h "^RESULT\|^ACCEPTANCE" /scratch/users/pavijain/cs230_final/logs/p0a_eval-$SLURM_JOB_ID.out > "$DEST/RESULTS_p0a.txt" || true
 du -shL "$CACHE"/hires_* "$CACHE"/baseline512_up "$CACHE"/unet_40ep_anygpu "$OUT" || true

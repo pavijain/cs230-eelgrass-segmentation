@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Global-local prediction fusion over cached val-94 softmax probabilities (worker3).
+"""Global-local prediction fusion over cached val-94 softmax probabilities (exploratory; not evaluated in the report).
 
 CPU only, one image in memory at a time. Never reads test-78 (hard check on split.csv).
 
@@ -23,7 +23,7 @@ Methods
                        elsewhere w_g=0.5, d in {3, 9}
      The 4 E options are selected by the same cross-fitting.
 
-ARGMAX TIE RULE (guide note 2): ties are broken by np.argmax, i.e. the LOWEST CLASS INDEX wins
+ARGMAX TIE RULE : ties are broken by np.argmax, i.e. the LOWEST CLASS INDEX wins
 (0 healthy < 1 background < 2 algae < 3 epiphyte), for every method including A and B scored from the
 uint8 cache (prob = q/255). The number of tied pixels (top-2 scores exactly equal) is reported for A, B, C.
 
@@ -32,7 +32,7 @@ min(pg_k, pl_k) > max_{j!=k} max(pg_j, pl_j), every convex combination with per-
 in [0,1] also argmaxes to k. Those "safe" pixels are folded into one fixed confusion; only the
 remaining pixels are evaluated per combo. --selftest checks this against brute force.
 
-Cache interface (agreed/proposed with worker1):
+Cache interface :
   <cache_root>/<model>_<mode>/<image_stem>.npy  float16 (4,H,W) native-res softmax probs
   (.npz with key 'probs' and (H,W,4) layouts are also accepted).
 """
@@ -57,24 +57,24 @@ from scipy import ndimage
 Image.MAX_IMAGE_PIXELS = None
 NC = 4
 CLASS_NAMES = ["healthy", "background", "algae", "epiphyte"]  # Amendment 2 mapping
-CODE_DIR = Path(__file__).resolve().parent
+CODE_DIR = Path(__file__).resolve().parent.parent
 PROJ = Path.home() / "eelgrass-unet"
 SPLIT_CSV = PROJ / "runs" / "unet_40ep_anygpu" / "split.csv"
 MASK_DIR = PROJ / "masks"
 CACHE_ROOT = Path("/scratch/users/pavijain/cs230_final/cache")
-REPORT_DIR = Path.home() / "research_lab" / "cs230_final" / "agent_reports" / "worker3"
+REPORT_DIR = Path(os.environ.get("FUSION_OUT", "results/fusion"))
 W_GRID = (0.0, 0.25, 0.5, 0.75, 1.0)
 SIZE_BINS = [(1, 4), (5, 25), (26, 100), (101, 500), (501, 2000), (2001, 10**12)]  # (1,4) = sub-resolvable
 
 # --------------------------------------------------------------------------------------------
-# Metrics adapter: worker1's code/metrics.py is authoritative. Fallbacks are PROVISIONAL and
+# Metrics adapter: code/metrics.py is authoritative. Fallbacks are PROVISIONAL and
 # only exist so the pipeline can be validated before metrics.py lands; results produced with
 # them are flagged in the output JSON ("metrics_source").
 # --------------------------------------------------------------------------------------------
 sys.path.insert(0, str(CODE_DIR))
 try:
     import metrics as _w1  # type: ignore
-    METRICS_SOURCE = f"worker1:{Path(_w1.__file__).resolve()}"
+    METRICS_SOURCE = f"metrics:{Path(_w1.__file__).resolve()}"
 except Exception as exc:  # noqa: BLE001
     _w1 = None
     METRICS_SOURCE = f"FALLBACK-PROVISIONAL (metrics.py not importable: {exc!r})"
@@ -87,7 +87,7 @@ def _get(name):
 def confusion(gt: np.ndarray, pred: np.ndarray) -> np.ndarray:
     f = _get("confusion")
     if f is not None:
-        return np.asarray(f(pred, gt, NC), dtype=np.int64)  # worker1 signature: confusion(pred, gt, n)
+        return np.asarray(f(pred, gt, NC), dtype=np.int64)  # signature: confusion(pred, gt, n)
     idx = gt.astype(np.int64).ravel() * NC + pred.astype(np.int64).ravel()
     return np.bincount(idx, minlength=NC * NC).reshape(NC, NC)
 
@@ -117,8 +117,8 @@ def miou_batch(conf: np.ndarray) -> np.ndarray:
 def boundary_mask(region: np.ndarray, width: int = 3) -> np.ndarray:
     f = _get("_edge")
     if f is not None:
-        return np.asarray(f(region, width)[0], dtype=bool)  # worker1: _edge -> (band, interior)
-    # PROVISIONAL copy of worker1 definition: default cross element, `width` iterations, border_value=0.
+        return np.asarray(f(region, width)[0], dtype=bool)  # metrics._edge -> (band, interior)
+    # PROVISIONAL copy of the metrics.py definition: default cross element, `width` iterations, border_value=0.
     er = ndimage.binary_erosion(region, iterations=width)
     return region & ~er
 
@@ -147,14 +147,14 @@ def cluster_bootstrap_delta(conf_a, conf_b, shoots, n_boot=10000, seed=BOOT_SEED
     """Amendment 3 (M9/M10): site-stratified paired shoot bootstrap (shoots resampled with replacement WITHIN
     each site), percentile 95% CI, for BOTH pooled mIoU(B)-mIoU(A) and mean-per-image mIoU(B)-mIoU(A).
     Site = first letter of the shoot id (asserted against split.csv in val_items).
-    Uses worker1's metrics.cluster_bootstrap_delta only if it supports stratification (a `sites` kwarg)."""
+    Uses metrics.cluster_bootstrap_delta only if it supports stratification (a `sites` kwarg)."""
     shoots = np.asarray(shoots)
     sites = np.array([str(x)[0] for x in shoots])
     f = _get("cluster_bootstrap_delta")
     import inspect
     w1 = None
     if f is not None and "sites" in inspect.signature(f).parameters:
-        r = f(conf_b, conf_a, shoots, sites=sites, n_boot=n_boot, seed=seed)  # worker1: first - second
+        r = f(conf_b, conf_a, shoots, sites=sites, n_boot=n_boot, seed=seed)  # first - second
         w1 = {"delta": r["delta"], "ci95": [r["ci95_low"], r["ci95_high"]]}
     us, inv = np.unique(shoots, return_inverse=True)
     S = len(us)
@@ -178,7 +178,7 @@ def cluster_bootstrap_delta(conf_a, conf_b, shoots, n_boot=10000, seed=BOOT_SEED
            "bootstrap": "site-stratified paired shoot resampling (Amendment 3)"}
     out["SIGN_DISAGREEMENT_pooled_vs_mean_per_image"] = bool(np.sign(out["delta"]) * np.sign(out["delta_mean_per_image"]) < 0)
     if w1 is not None:
-        out["worker1_check"] = w1
+        out["metrics_check"] = w1
     return out
 
 
@@ -213,7 +213,7 @@ def test_stems():
 
 
 try:
-    import cache_io as _cio  # type: ignore  (worker1)
+    import cache_io as _cio  # type: ignore  
 except Exception:  # noqa: BLE001
     _cio = None
 
@@ -238,7 +238,7 @@ def load_probs(cache_dir, stem: str) -> np.ndarray:
     if not p.exists() and _cio is not None and (
             (cache_dir / f"{stem}_logits.npy").exists() or (cache_dir / f"{stem}.npz").exists()
             or (cache_dir / "logits512.npz").exists()):
-        # worker1 format via cache_io: native fp16 logits -> softmax; uint8 q -> (q+0.5)/256 renormalised;
+        # cache_io format: native fp16 logits -> softmax; uint8 q -> (q+0.5)/256 renormalised;
         # 512 logits -> exact harness upsample + softmax
         if cache_dir.parent != _cio.CACHE:
             _cio.CACHE = cache_dir.parent  # selftest / non-default roots
@@ -573,7 +573,7 @@ def print_summary(res):
 
 
 def write_fused(global_dir, local_dir, out_cache, items, w_per_image):
-    """Write fused probabilities (renormalised, float16) so worker1's evaluate.py can score all
+    """Write fused probabilities (renormalised, float16) so evaluate.py can score all
     secondary metrics with identical code. w_per_image: dict stem -> (4,) weights on global."""
     out_cache.mkdir(parents=True, exist_ok=True)
     for stem, _ in items:
@@ -637,7 +637,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--aux-cache", required=False,
                     help="AUX source: comma-separated dir names under cache root or abs paths; several are averaged "
-                         "(worker1 tags: baseline512_512squash | unet40any_512squash | highres_native_tta | highres_scale0.5)")
+                         "(cache tags: baseline512_512squash | unet40any_512squash | highres_native_tta | highres_scale0.5)")
     ap.add_argument("--ref-cache", default="highres_native", help="REFERENCE = high-res native (comparator B); "
                     "comma-separated dirs are averaged")
     ap.add_argument("--out", default=str(REPORT_DIR))

@@ -1,4 +1,4 @@
-"""A2' — Learned per-pixel attention over input scales of the FROZEN high-res backbone (worker3; EVAL_PROTOCOL Amendment 5).
+"""A2' — Learned per-pixel attention over input scales of the FROZEN high-res backbone (EVAL_PROTOCOL Amendment 5). EXPLORATORY: implemented, not evaluated in the report.
 Classes: 0 healthy, 1 background, 2 algae, 3 other epiphyte.  No BatchNorm (Amendment 4).
 
 Inputs (all resampled to native H x W; built by multiscale_inputs()):
@@ -82,7 +82,7 @@ class ScaleAttentionHead(nn.Module):
 
 
     def diagnostics(self):
-        """Log at every eval (PI): lam stuck near 0 => A2' == identity (a reportable null)."""
+        """Log at every eval: lam stuck near 0 => A2' == identity (a reportable null)."""
         d = {"scale_bias": self.scale_bias.detach().float().cpu().tolist(),
              "scorer_last_abs_mean": float(self.scorer[-1].weight.detach().abs().mean())}
         if self.lam is not None:

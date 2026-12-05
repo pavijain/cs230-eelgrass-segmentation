@@ -1,8 +1,6 @@
 \documentclass{article}
 
-% CS230 final report. Template: reconstruction of the historical CS230 template
-% (NIPS 2017 style with the CS230 footer). The official template file could not be
-% fetched from cs230.stanford.edu tonight (no link on the project page) -- see README note.
+% CS230 final report (NIPS 2017 style with the CS230 footer).
 \usepackage[final]{nips_2017}
 
 \usepackage[utf8]{inputenc}
@@ -18,39 +16,32 @@
 \usepackage{multirow}
 
 % ---------------------------------------------------------------------------
-% Every number that is not yet verified by the lead is typeset as a red PENDING.
-% The optional argument is a note for the authors (not printed).
-\newcommand{\PENDING}[1][]{\textcolor{red}{\textbf{PENDING}}}
-\newcommand{\TOVERIFY}[1]{\textcolor{red}{\textbf{[AUTHOR TO VERIFY: #1]}}}
-% Red [STUDENT REVIEW] tags on core analysis/interpretation/conclusion paragraphs.
-% To hide them before submission, change the next line to \studentreviewfalse
-\newif\ifstudentreview \studentreviewfalse
-\newcommand{\studentreview}{\ifstudentreview\textcolor{red}{\textbf{[STUDENT REVIEW]}}\ \fi}
 % ---------------------------------------------------------------------------
 
-\title{Native-Resolution Segmentation of Thin Biological Structures:\\
-Resolution Loss, Error Structure and Native Patch Fine-Tuning on Eelgrass Blades}
+\title{Diagnosing and Correcting Segmentation Errors in Thin Biological Structures:\\
+Native-Resolution Adaptation and Spatial Refinement}
 
 \author{
   Pavi Jain \\
-   \\
 }
 
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 \begin{document}
 
 \maketitle
 
 \begin{abstract}
-Ecologists quantify algae and epiphytes on seagrass blades from lightbox photographs: thin strips up to ${\sim}7000$\,px tall in which the targets are often a few pixels wide. We study 4-class segmentation (healthy blade, background, algae, other epiphytes) of 551 eelgrass blade images. First, the conventional $512\times512$ resize is itself a source of error: a perfect label map on the $512$ grid, upsampled to native resolution, scores only 0.806--0.815 val mIoU, below a U-Net fine-tuned at native resolution (K0, reproduced exactly at 0.8242 val mIoU). K0's remaining errors lie inside the blade, mostly within 3\,px of class boundaries, and it under-segments the rarest class (predicted/true algae area 0.79). Second, under pre-declared rules (after a disclosed pilot), 600 steps of native-resolution $512$-px patch fine-tuning (${\approx}0.57$ epoch of training pixels) raise val mIoU to 0.8619 (mean of 2 fresh seeds, +3.8\,pp; algae IoU +10.4\,pp) and bring the pooled algae area ratio to ${\approx}1.0$. A uniform-crop control gains as much (paired seeds: $-0.03$ and $+0.05$\,pp), so the class-enriched sampler adds no detectable benefit; exploratory probes implicate frozen BatchNorm statistics. A 3-parameter class-prior correction of K0, cross-fitted on val labels, recovers 57\% of it. A dilated thin-structure head beats a parameter-matched plain head on both head seeds ($+0.36$/$+0.63$\,pp), but its gate saturated, so the gain is not due to gating.
+Ecologists quantify algae and epiphytes on seagrass blades from lightbox photographs: thin strips up to ${\sim}7000$\,px tall whose targets are often a few pixels wide. We study 4-class segmentation (healthy blade, background, algae, other epiphytes) of 551 eelgrass blade images and diagnose where a native-resolution U-Net (K0, 0.8242 val mIoU) fails. (i) \emph{Resolution:} the conventional $512\times512$ resize is itself a source of error; a perfect label map on the $512$ grid, upsampled to native resolution, scores only 0.806--0.815. (ii) \emph{Class-score bias:} K0 under-segments the rarest class (algae area ratio 0.79); a train-fitted 3-parameter class-bias recalibration reaches 0.8457, about 57\% of the fine-tuning gain. (iii) \emph{Normalization:} under pre-declared rules, 600 steps of native $512$-px patch fine-tuning raise val mIoU to 0.8619 (2 fresh seeds, $+3.8$\,pp; test $+4.2$\,pp); a uniform-crop control gains as much, exploratory probes suggest the gain depends on frozen BatchNorm statistics, and per-image statistics at inference recover only about a quarter of it. (iv) \emph{Spatial refinement:} a 39k-parameter dilated residual head on the frozen fine-tuned model adds $+2.0$/$+2.3$\,pp and beats a parameter-matched plain head by $+0.36$/$+0.63$\,pp on val and $+0.35$/$+0.60$\,pp on test (post hoc); its gate saturated, so the gain cannot be attributed to gating. Trained directly on the frozen original model, the same head reaches 0.8679 val mIoU (one seed, post hoc; matched plain head 0.8662), above full fine-tuning with 0.5\% of the trainable parameters. All findings come from one dataset.
 \end{abstract}
 
 % ===========================================================================
 \section{Introduction}
-Seagrass meadows are monitored partly through the condition of individual blades: field ecologists photograph each blade on a lightbox and estimate how much of it is covered by algae and other epiphytes. Manual scoring is slow. The input to our algorithm is a native-resolution RGB lightbox photograph of a single eelgrass blade. We then use a U-Net (a convolutional encoder--decoder) to output a per-pixel 4-class segmentation mask (healthy blade, background, algae, other epiphytes), from which per-blade coverage of each class can be computed. The project overlaps with the author's ongoing research: the dataset and the native U-Net baseline (K0) predate CS230; all work from the native-resolution evaluation audit onward was done for CS230 (Sec.~\ref{sec:contrib}).
+Seagrass meadows are monitored partly through the condition of individual blades: field ecologists photograph each blade on a lightbox and estimate how much of it is covered by algae and other epiphytes. Manual scoring is slow. The input to our algorithm is a native-resolution RGB lightbox photograph of a single eelgrass blade. We then use a U-Net (a convolutional encoder--decoder) to output a per-pixel 4-class segmentation mask (healthy blade, background, algae, other epiphytes), from which per-blade coverage of each class can be computed. This project builds on our ongoing research: the dataset and the native U-Net baseline (K0) predate CS230, and all work from the native-resolution evaluation onward was done for CS230 (Sec.~\ref{sec:contrib}).
 
 Two properties make this task unusual for standard pipelines. First, the images are extreme-aspect strips (e.g.\ $467\times7003$ px); resizing them to the usual $512\times512$ input compresses the long axis by up to $13.7\times$ (median $12.8\times$). Second, many algae and epiphyte patches are only a few to a few dozen pixels in size, so they can vanish under such compression.
 
-Contributions: (1) a \emph{resolution diagnosis} of the $512$ squash; (2) an \emph{error analysis} of a native-resolution U-Net (0.8242 val mIoU); (3) a \emph{controlled fine-tuning study} with pre-declared rules (+3.8\,pp, no sampler effect); (4) a size-matched \emph{ablation} of a thin-structure head.
+Contributions: (1) a \emph{resolution diagnosis} of the $512$ squash; (2) an \emph{error analysis} of a native-resolution U-Net (0.8242 val mIoU); (3) a \emph{controlled fine-tuning study} with pre-declared rules (+3.8\,pp, no sampler effect) and probes of class-score bias and BatchNorm; (4) a size-matched \emph{ablation} of a spatial refinement head.
 
 % ===========================================================================
 \section{Related work}
@@ -58,9 +49,9 @@ Contributions: (1) a \emph{resolution diagnosis} of the $512$ squash; (2) an \em
 
 % ===========================================================================
 \section{Dataset}
-The dataset is unpublished, collected by the author and not publicly released (no licence). It has 551 RGB blade images with single-channel masks (values 0--3), from 150 shoots at 3 sites (A, C, E). The split is grouped by shoot (no shoot spans two splits): 379 train / 94 val / 78 test images. Images are up to $1935\times7008$ px (W$\times$H).
+We collected this unpublished dataset; it is not publicly released. It has 551 RGB blade images with single-channel masks (values 0--3), from 150 shoots at 3 sites (A, C, E). The split is grouped by shoot (no shoot spans two splits): 379 train / 94 val / 78 test images. Images are up to $1935\times7008$ px (W$\times$H).
 
-\textbf{Classes.} Verified from pixel statistics and the poster code: 0 = healthy blade, 1 = background (lightbox), 2 = algae, 3 = other epiphytes. The project README and several earlier evaluation scripts had swapped the names of classes 0 and 1. Historical per-class numbers here are relabelled. With the corrected mapping, the hard problem is \emph{inside} the blade: background IoU is already 0.994.
+\textbf{Classes.} 0 = healthy blade, 1 = background (lightbox), 2 = algae, 3 = other epiphytes (verified from pixel statistics). The hard problem lies \emph{inside} the blade: background IoU is already 0.994.
 
 \textbf{Preprocessing.} The earlier pipeline resized images bilinearly and masks with nearest-neighbour interpolation to $512\times512$, which compresses rows up to $13.7\times$ and also distorts the aspect ratio. Our native pipeline uses no resizing. For inference, each full image is padded to a multiple of 16 and run in fp16. Fine-tuning uses $512\times512$ patches cropped at native resolution with random horizontal and vertical flips; K0 used no augmentation.
 
@@ -69,35 +60,34 @@ The dataset is unpublished, collected by the author and not publicly released (n
 \section{Methods}\label{sec:meth}
 \textbf{Native U-Net (K0).} K0 is a U-Net (4 levels, 32 base channels) trained at $512$ for 40 epochs, then fine-tuned at native full resolution for 50 epochs (lr $10^{-5}$, batch = one whole image, no flips, best checkpoint by val loss; 3\,h\,25\,min on one GPU).
 
-\textbf{Loss, optimiser and recalibration.} All models minimise, over valid pixels $i$ (padding is ignored) with $p_{ic}=\mathrm{softmax}(z_i)_c$ and one-hot labels $y_{ic}$, $\mathcal{L}=\mathrm{CE}(z,y)+\tfrac12\big(1-\tfrac14\sum_{c}\tfrac{2\sum_i p_{ic}y_{ic}}{\sum_i p_{ic}+\sum_i y_{ic}}\big)$, using AdamW~\cite{kingma2015adam,loshchilov2019decoupled} (fine-tunes: lr $10^{-5}$, default weight decay; heads: below). The class-prior control M1 predicts $\hat y_i=\arg\max_c(\log p_{ic}+b_c)$ with 3 free biases $b$ (healthy fixed at 0).
+\textbf{Loss, optimiser and recalibration.} All models minimise, over valid pixels $i$ (padding is ignored) with $p_{ic}=\mathrm{softmax}(z_i)_c$ and one-hot labels $y_{ic}$, $\mathcal{L}=\mathrm{CE}(z,y)+\tfrac12\big(1-\tfrac14\sum_{c}\tfrac{2\sum_i p_{ic}y_{ic}}{\sum_i p_{ic}+\sum_i y_{ic}}\big)$, using AdamW~\cite{kingma2015adam,loshchilov2019decoupled} (fine-tunes: lr $10^{-5}$, default weight decay; heads: below). Recalibration predicts $\hat y_i=\arg\max_c(\log p_{ic}+b_c)$ with $b=(b_{\text{healthy}},b_{\text{bg}},b_{\text{algae}},b_{\text{epi}})$ and $b_{\text{bg}}=0$ (3 free parameters).
 
-\textbf{Native patch fine-tuning: class-enriched (R) vs uniform (U) crops.} Both arms start from K0 and train on $512\times512$ crops at native resolution. Arm \textbf{U} (control) picks an image uniformly and a location uniformly. Arm \textbf{R} has \emph{no} uniform crops: 40\% are centred on a uniformly sampled healthy-blade pixel and 60\% on a rare class (algae or epiphyte, 50/50) (boundary-band or small-component centres; Appendix). R and U therefore also differ in class prior (measured: R saw $1.7\times$ U's algae and $1.5\times$ its epiphyte pixel share, with total pixel budgets matched within 0.4\%) and image weighting (R is pixel-weighted toward large images), so R $-$ U measures the total effect of this training distribution, not of boundary focus. Shared: loss = cross-entropy $+\,0.5\,\cdot$ soft Dice; AdamW, lr $10^{-5}$; batch 8; flips; BatchNorm statistics frozen; fp16. Confirmatory design (Amendment~8): 600 steps (${\approx}0.57$ epoch of train pixels), primary checkpoint = \emph{last} step (no val selection), fresh seeds R\,\{1,2\}, U\,\{0,1,2\}; dose arm R2400 (seeds 1, 2). Pre-declared rules: ``fine-tuning improves over K0'' needs R600 $-$ K0 $\geq1.0$\,pp on both fresh seeds; ``the sampler matters'' needs R600 $-$ U600 $>0$ on both paired seeds and a mean $>0.5$\,pp (${\approx}1$ s.d.\ of epoch-to-epoch noise, 0.48\,pp).
+\textbf{Native patch fine-tuning: class-enriched (R) vs uniform (U) crops.} Both arms start from K0 and train on $512\times512$ crops at native resolution. Arm \textbf{U} (control) picks an image uniformly and a location uniformly. Arm \textbf{R} has \emph{no} uniform crops: 40\% are centred on a uniformly sampled healthy-blade pixel and 60\% on a rare class (algae or epiphyte, 50/50) (boundary-band or small-component centres; Appendix). R and U therefore also differ in class prior (measured: R saw $1.7\times$ U's algae and $1.5\times$ its epiphyte pixel share, with total pixel budgets matched within 0.4\%) and image weighting (R is pixel-weighted toward large images), so R $-$ U measures the total effect of this training distribution, not of boundary focus. Shared: loss = cross-entropy $+\,0.5\,\cdot$ soft Dice; AdamW, lr $10^{-5}$; batch 8; flips; BatchNorm statistics frozen; fp16. Pre-declared confirmatory design: 600 steps (${\approx}0.57$ epoch of train pixels), primary checkpoint = \emph{last} step (no val selection), fresh seeds R\,\{1,2\}, U\,\{0,1,2\}; dose arm R2400 (seeds 1, 2). Pre-declared rules: ``fine-tuning improves over K0'' needs R600 $-$ K0 $\geq1.0$\,pp on both fresh seeds; ``the sampler matters'' needs R600 $-$ U600 $>0$ on both paired seeds and a mean $>0.5$\,pp (${\approx}1$ s.d.\ of epoch-to-epoch noise, 0.48\,pp).
 
-\textbf{Thin-structure head (A3) vs size-matched plain head (K3-in).} On the frozen fine-tuned backbone (R600 seed 1), A3 computes $h=B([x,e_1,d_1])$ at native resolution: $1\times1$ stem ($67\to32$) + ReLU, then 4 residual blocks $h\leftarrow h+\mathrm{ReLU}(\mathrm{Conv}^{3\times3}_{\mathrm{dil}=d}(h))$, $d=1,2,4,8$ (receptive field 31\,px). A zero-initialised $1\times1$ correction $\Delta$ and gate $\gamma=\sigma(W_g[h,z])$ edit only the rare classes: $z'_c=z_c+\gamma\Delta_c$ for $c\in\{\text{algae},\text{epi}\}$, so $z'=z$ at step 0 (39{,}271 parameters). K3-in reads $[x,e_1,d_1,z]$ with a stem and 4 plain (non-dilated) residual $3\times3$ blocks (receptive field 9\,px) and adds a zero-initialised residual to all 4 logits (39{,}428 parameters, $+0.4\%$). A3 $-$ K3-in therefore tests receptive field, gate and rare-class-only editing \emph{jointly}. Both: same R sampler and loss, context margin 128\,px (fallback: no margin met the declared 99.9\% agreement rule; 128 reached 99.89\%), AdamW lr $10^{-3}$, wd $10^{-2}$, 100-step warm-up + cosine, 3{,}000 steps, batch 8, primary = last step, head seeds \{1,2\}, one declared configuration, no tuning.
+\textbf{Thin-structure head (A3) vs size-matched plain head (K3-in).} On the frozen fine-tuned backbone (R600 seed 1; post hoc also on frozen K0), A3 computes $h=B([x,e_1,d_1])$ at native resolution: $1\times1$ stem ($67\to32$) + ReLU, then 4 residual blocks $h\leftarrow h+\mathrm{ReLU}(\mathrm{Conv}^{3\times3}_{\mathrm{dil}=d}(h))$, $d=1,2,4,8$ (receptive field 31\,px). A zero-initialised $1\times1$ correction $\Delta$ and gate $\gamma=\sigma(W_g[h,z])$ edit only the rare classes: $z'_c=z_c+\gamma\Delta_c$ for $c\in\{\text{algae},\text{epi}\}$, so $z'=z$ at step 0 (39{,}271 parameters). K3-in reads $[x,e_1,d_1,z]$ with a stem and 4 plain (non-dilated) residual $3\times3$ blocks (receptive field 9\,px) and adds a zero-initialised residual to all 4 logits (39{,}428 parameters, $+0.4\%$). A3 $-$ K3-in therefore tests receptive field, gate and rare-class-only editing \emph{jointly}. Both: same R sampler and loss, context margin 128\,px (99.89\% pixel agreement with full-image inference), AdamW lr $10^{-3}$, wd $10^{-2}$, 100-step warm-up + cosine, 3{,}000 steps, batch 8, primary = last step, head seeds \{1,2\}, one declared configuration, no tuning.
 
 % ===========================================================================
 
 \section{Experiments and Results}\label{sec:res}
-\textbf{Protocol.} We fixed an evaluation protocol before any new result and amended it only by appending dated sections; every amendment governing the confirmatory runs was written before any of their results (one earlier pilot is disclosed in Sec.~\ref{sec:res}). Primary metric: 4-class mIoU at \emph{native} resolution from one confusion matrix pooled over all val-94 pixels; lower-resolution logits are bilinearly upsampled before the argmax. The \emph{seed} is the unit of replication: we report per-seed values, their mean and range. Per seed, a site-stratified paired shoot bootstrap (10{,}000 resamples) vs K0 gives a CI that captures val-sampling uncertainty for a fixed trained model, not training-seed variability; with 24 shoots it likely under-covers. All models (K0, the patch index and every fine-tune) train on train-379 only; K0 and the fine-tunes used val-94 for selection or monitoring.
+\textbf{Protocol.} We fixed an evaluation protocol before any new result and amended it only by appending dated sections; every amendment governing the confirmatory runs was written before any of their results. Primary metric: 4-class mIoU at \emph{native} resolution from one confusion matrix pooled over all val-94 pixels; lower-resolution logits are bilinearly upsampled before the argmax. The \emph{seed} is the unit of replication: we report per-seed values, their mean and range. Per seed, a site-stratified paired shoot bootstrap (10{,}000 resamples) vs K0 gives a CI that captures val-sampling uncertainty for a fixed trained model, not training-seed variability; with 24 shoots it likely under-covers. All models train on train-379 only; val-94 selected K0's checkpoint and only monitored fine-tunes.
 
-\textbf{Baseline lineage.} An audit (Appendix) found the milestone ``$512$ baseline'' (0.7937) was scored on $512$-grid masks; at native resolution it scores 0.7893, 3.5\,pp below K0.
+\textbf{The $512$ baseline at native resolution.} The earlier $512$ baseline (0.7937 when scored on $512$-grid masks) scores 0.7893 against native-resolution masks, 3.5\,pp below K0 (Appendix).
 
 \textbf{What does the $512$ squash lose?} We downsample the ground truth to the $512$ grid as the old pipeline did and upsample it back with the harness rule: a perfect $512$ \emph{label map}. Over val-94 it scores 0.806 mIoU with nearest and 0.815 with one-hot bilinear upsampling (the protocol path; algae 0.766, epiphytes 0.622). K0 (0.824) and the fine-tuned models (0.862) exceed it. On the image in Fig.~\ref{fig:res} it scores 0.759 and recovers 24\% of the pixels of 5--25\,px epiphyte components. This indicates, but does not prove, a resolution-imposed ceiling: a real $512$ model's soft logits, upsampled bilinearly, can place boundaries between grid points.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\linewidth,height=0.12\textheight,keepaspectratio]{figures/fig0_resolution.pdf}
+  \includegraphics[width=\linewidth,height=0.17\textheight,keepaspectratio]{figures/fig0_resolution.pdf}
   \caption{Resolution diagnosis on one val image ($917\times6547$ px). (a) True aspect ratio. (b) The $512\times512$ resize compresses rows $12.8\times$ and columns $1.8\times$. (c) A perfect $512$ label map, upsampled to native resolution, scores 0.759 mIoU here and recovers 24\% of 5--25\,px epiphyte-component pixels; red = changed labels. Masks only, no model; one illustrative image.}
   \label{fig:res}
 \end{figure}
 
-\textbf{Error analysis of K0.}\label{sec:err} Val IoU: healthy 0.8989, background 0.9943, algae 0.7122, epiphytes 0.6915. Pixel counts below are observations on val-94; interpretations are ours.
+\textbf{Error analysis of K0.}\label{sec:err} Val IoU: healthy 0.8989, background 0.9943, algae 0.7122, epiphytes 0.6915.
 \begin{itemize}
   \item \textbf{Errors are inside the blade.} Of off-diagonal pixels, 35\% are epiphyte$\to$healthy, 20\% healthy$\to$epiphyte, 16\% algae$\to$healthy; 16\% involve background. Oracle-fixing epiphyte$\leftrightarrow$healthy would add 7.7\,pp mIoU, algae$\leftrightarrow$healthy 5.5\,pp.
   \item \textbf{Errors concentrate at boundaries.} 98.5\% of missed epiphyte and 90.6\% of missed algae pixels lie within 3\,px of a true boundary (but 72\% of epiphyte and 43\% of algae pixels lie in that band).
   \item \textbf{Rare classes are under-segmented.} Pooled predicted/true area: algae 0.792, epiphytes 0.932, healthy 1.036. The epiphyte ratio is $<1$ in 91/94 images and all 24 val shoots.
   \item \textbf{Sensitivity to 1-px label placement.} Each val mask vs itself shifted by one pixel: mIoU 0.870 / 0.851 / 0.833 (vertical / horizontal / diagonal); epiphyte IoU 0.743 / 0.706 / 0.670; algae 0.820 / 0.805 / 0.780. K0's epiphyte IoU (0.692) is within this range, its algae IoU (0.712) clearly below. This is a \emph{sensitivity analysis}, not a measured ceiling (no repeat annotations exist).
-  \item \textbf{Test-time rescaling does not help.} K0 on inputs rescaled by 0.5 / 0.75 / 1.25: 0.684 / 0.772 / 0.796, all below 0.824.
 \end{itemize}
 
 \begin{figure}[t]
@@ -107,13 +97,13 @@ The dataset is unpublished, collected by the author and not publicly released (n
   \label{fig:qualrow}
 \end{figure}
 
-\textbf{Pilot (preliminary, disclosed).} One R run (seed 0, 600 steps) was seen \emph{before} Amendment 8 was written: 0.8623 val mIoU (algae 0.816). It is not confirmatory.
+\textbf{Disclosure.} One preliminary R run (seed 0, 600 steps; 0.8623 val mIoU) was observed before the confirmatory design was fixed; it is excluded from the confirmatory analysis.
 
 \begin{table}[t]
-  \caption{Native val-94 results; last checkpoint, no selection. $\Delta$ = mIoU vs K0 in pp with per-seed shoot-bootstrap 95\% CI (val-sampling only). Area = pooled predicted/true area (algae / epiphyte). Test-78 is scored once on a frozen list and is not pristine (Sec.~\ref{sec:lim}). $^\dagger$Fitted on val labels (cross-fit), so not a deployable competitor. Heads: on frozen R600-s1, seeds = head seeds; n.e.\ = not evaluated.}
+  \caption{Native val-94 results; last checkpoint, no selection. $\Delta$ = mIoU vs K0 in pp with per-seed shoot-bootstrap 95\% CI (val-sampling only). Area = pooled predicted/true area (algae / epiphyte). Test-78 is scored once on a frozen list and is not pristine (Sec.~\ref{sec:lim}). $^\dagger$Fitted on val labels (cross-fit), so not a deployable competitor. Heads: on frozen R600-s1 (test 0.8656), seeds = head seeds; n.e.\ = not evaluated. $^\ddagger$Post hoc, outside the frozen test list. $^\S$Post hoc, head trained directly on the original K0 (no backbone fine-tuning); one seed, val only, no CI.}
   \label{tab:main}
   \centering
-  \small
+  \footnotesize
   \setlength{\tabcolsep}{3.5pt}
   \begin{tabular}{llcccccc}
     \toprule
@@ -121,6 +111,7 @@ The dataset is unpublished, collected by the author and not publicly released (n
     \midrule
     K0 (native U-Net) & -- & 0.8242 & 0.7122 & 0.6915 & -- & 0.792 / 0.932 & 0.8240 \\
 K0 + M1-xfit$^\dagger$ & -- & 0.8456 & 0.782 & 0.705 & $+2.14$ & 1.000 / 1.054 & -- \\
+K0 + recal.\ (train-fit) & -- & 0.8457 & 0.7823 & 0.7046 & $+2.15$ [$+1.89$, $+2.47$] & 1.006 / 1.044 & -- \\
     \midrule
     \multirow{3}{*}{R600 (enriched)} & 1 & 0.8618 & 0.8161 & 0.7248 & $+3.76$ [$+3.46$, $+4.15$] & 1.015 / 0.982 & 0.8656 \\
      & 2 & 0.8621 & 0.8170 & 0.7247 & $+3.78$ [$+3.49$, $+4.16$] & 0.994 / 0.986 & 0.8658 \\
@@ -134,40 +125,45 @@ K0 + M1-xfit$^\dagger$ & -- & 0.8456 & 0.782 & 0.705 & $+2.14$ & 1.000 / 1.054 &
     \multirow{2}{*}{R2400 (more steps)} & 1 & 0.8694 & 0.8269 & 0.7412 & $+4.51$ [$+4.22$, $+4.91$] & 0.990 / 1.037 & 0.8730 \\
      & 2 & 0.8679 & 0.8223 & 0.7408 & $+4.36$ [$+4.08$, $+4.71$] & 0.943 / 1.031 & 0.8714 \\
     \midrule
-    \multirow{2}{*}{A3 head} & 1 & 0.8820 & 0.8381 & 0.7713 & $+5.78$ & n.e. & -- \\
-     & 2 & 0.8844 & 0.8404 & 0.7769 & $+6.02$ & n.e. & -- \\
+    \multirow{2}{*}{A3 head} & 1 & 0.8820 & 0.8381 & 0.7713 & $+5.78$ & n.e. & 0.8855$^\ddagger$ \\
+     & 2 & 0.8844 & 0.8404 & 0.7769 & $+6.02$ & n.e. & 0.8876$^\ddagger$ \\
     \midrule
-    \multirow{2}{*}{K3-in head} & 1 & 0.8785 & 0.8354 & 0.7595 & $+5.43$ & n.e. & -- \\
-     & 2 & 0.8782 & 0.8366 & 0.7586 & $+5.40$ & n.e. & -- \\
+    \multirow{2}{*}{K3-in head} & 1 & 0.8785 & 0.8354 & 0.7595 & $+5.43$ & n.e. & 0.8819$^\ddagger$ \\
+     & 2 & 0.8782 & 0.8366 & 0.7586 & $+5.40$ & n.e. & 0.8815$^\ddagger$ \\
+    \midrule
+    K2 head (132 par.) & 1 & 0.8628 & -- & -- & $+3.86$ & n.e. & 0.8664$^\ddagger$ \\
+    \midrule
+    A3 head on frozen K0$^\S$ & 1 & 0.8679 & 0.8252 & 0.7372 & $+4.36$ & n.e. & -- \\
+    K3-in head on frozen K0$^\S$ & 1 & 0.8662 & 0.8228 & 0.7320 & $+4.20$ & n.e. & -- \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\studentreview\textbf{Fine-tuning vs K0 (rule met).} Both fresh R600 seeds exceed K0 by $+3.8$\,pp (0.8618, 0.8621; per-seed CIs exclude 0), with algae IoU $+10.4$\,pp and 91/94 images improving (CIs reflect val sampling only). The pooled algae area ratio moves from 0.792 to ${\approx}1.0$. Algae IoU (0.816--0.817) now lies inside the 1-px-shift sensitivity range (0.780--0.820), as epiphytes already did; this is a sensitivity, not a ceiling. K0 was itself selected on val, so this comparison is, if anything, conservative. On test-78 (scored once) the gain replicates: $+4.2$\,pp (0.8240 $\to$ 0.8656/0.8658), algae $+11.5$\,pp.
+\textbf{Fine-tuning improves over K0.} Both fresh R600 seeds exceed K0 by $+3.8$\,pp (0.8618, 0.8621; per-seed CIs exclude 0), with algae IoU $+10.4$\,pp and 91/94 images improving. The pooled algae area ratio moves from 0.792 to ${\approx}1.0$. Algae IoU (0.816--0.817) now lies inside the 1-px-shift sensitivity range (0.780--0.820), as epiphytes already did; this is a sensitivity, not a ceiling. On test-78 (scored once) the gain replicates: $+4.2$\,pp (0.8240 $\to$ 0.8656/0.8658), algae $+11.5$\,pp.
 
-\textbf{Sampler (rule not met).} The uniform control reaches the same accuracy: U600 = 0.8618 / 0.8621 / 0.8615 (seeds 0--2; mean 0.8618 vs R600 0.8619). Paired by seed, R $-$ U $=-0.03$\,pp [$-0.07$, $+0.01$] (seed 1) and $+0.05$\,pp [$+0.03$, $+0.09$] (seed 2), mean $+0.01$\,pp. The class-enriched sampler adds no detectable benefit (2 paired seeds) despite showing more rare-class pixels. \textbf{Longer fine-tuning.} R2400 (no U2400 control: more steps, not a sampler dose): 0.8694 / 0.8679 (seeds 1/2; $+4.51$ / $+4.36$\,pp vs K0, mean $+4.44$), i.e.\ $+0.75$ / $+0.58$\,pp over R600 (descriptive). \textbf{Where it helps.} 98.4\% of all K0 errors lie in the 3-px band around any GT class boundary (11\% of pixels); fine-tuning removes ${\sim}13$--14\% of them, and band algae IoU rises from 0.484 to 0.675 (R600 s1). In the example of Fig.~\ref{fig:qualrow}, fixed (blue) pixels outnumber broken (red) ones, mostly along epiphyte and algae patch edges, while dark-grey errors remain on fine epiphyte structure (illustration, not evidence).
+\textbf{The sampler does not matter.} The uniform control reaches the same accuracy: U600 = 0.8618 / 0.8621 / 0.8615 (seeds 0--2; mean 0.8618 vs R600 0.8619). Paired by seed, R $-$ U $=-0.03$\,pp [$-0.07$, $+0.01$] (seed 1) and $+0.05$\,pp [$+0.03$, $+0.09$] (seed 2), mean $+0.01$\,pp. The class-enriched sampler adds no detectable benefit (2 paired seeds). \textbf{Longer fine-tuning} helps further: R2400 (no U2400 control: more steps, not a sampler dose): 0.8694 / 0.8679 (seeds 1/2; $+4.51$ / $+4.36$\,pp vs K0, mean $+4.44$), i.e.\ $+0.75$ / $+0.58$\,pp over R600 (descriptive). For every model, 98\% of the remaining errors lie in the 3-px boundary band (App.~\ref{sec:supp}).
 
-\textbf{Recalibration control (post hoc; rules fixed before running).} A 3-parameter class-bias shift of K0's log-probabilities, cross-fitted over val shoot halves, reaches 0.8456 (algae 0.782, area ratio 1.00): 57\% of the fine-tuning gain (algae 67\%, epiphytes 40\%). The same procedure on R600 seed 1 adds only $+0.08$\,pp (0.8626; fitted biases near zero; one seed), so fine-tuning has absorbed this component; its remaining ${\approx}1.6$\,pp is beyond recalibration. The control uses val labels: it bounds what recalibration can explain and is not a deployable method. The pre-registered train-fitted variant (M1-train, run later; App.~\ref{sec:supp}) gives 0.8457.
+\textbf{Recalibration control (post hoc; decision rules fixed in advance).} A 3-parameter class-bias shift of K0's log-probabilities, cross-fitted over val shoot halves, reaches 0.8456 (algae 0.782, area ratio 1.00): 57\% of the fine-tuning gain (algae 67\%, epiphytes 40\%). The same procedure on R600 seed 1 adds only $+0.08$\,pp (0.8626; fitted biases near zero; one seed), so fine-tuning has absorbed this component; its remaining ${\approx}1.6$\,pp is beyond recalibration. The deployable train-fitted variant ($b=(-0.8,0,+1.7,+0.3)$) gives 0.8457 (App.~\ref{sec:supp}).
 
-\textbf{Thin-structure head (declared rule met).} A3 $-$ K3-in is $+0.36$ / $+0.63$\,pp mIoU (head seeds 1/2; shoot-bootstrap CIs [$+0.32$, $+0.40$], [$+0.57$, $+0.70$], val sampling only), algae $+0.27$ / $+0.39$, epiphytes $+1.18$ / $+1.84$\,pp. Versus the frozen backbone (0.8618), A3 adds $+2.02$ / $+2.26$\,pp and K3-in $+1.67$ / $+1.64$; retraining only the final $1\times1$ layer (K2, 132 parameters) adds $+0.09$. Overhead: ${\sim}39$k parameters ($+0.5\%$ of 7.76M). Caveats: one backbone seed (head variance only); receptive field (31 vs 9\,px), rare-class-only editing and gate differ jointly; the gate saturated ($\gamma\approx1.0$), so A3 acted as an ungated dilated residual branch: the gain is not due to gating, and context vs rare-class-only editing is untested. The ordering replicates on test-78 (post hoc; App.~\ref{sec:supp}).
+\textbf{Spatial refinement head.} Because the remaining errors are spatial, we add a learned refinement head. A3 $-$ K3-in is $+0.36$ / $+0.63$\,pp mIoU (head seeds 1/2; shoot-bootstrap CIs [$+0.32$, $+0.40$], [$+0.57$, $+0.70$], val sampling only), algae $+0.27$ / $+0.39$, epiphytes $+1.18$ / $+1.84$\,pp. Versus the frozen backbone (0.8618), A3 adds $+2.02$ / $+2.26$\,pp and K3-in $+1.67$ / $+1.64$; retraining only the final $1\times1$ layer (K2, 132 parameters) adds $+0.09$. Caveats: one backbone seed (head variance only); receptive field (31 vs 9\,px), rare-class-only editing and gate differ jointly; the gate saturated ($\gamma\approx1.0$), so A3 effectively acted as an ungated dilated residual branch; the gain cannot be attributed to gating, and the roles of context and rare-class-only editing are not separated. The ordering replicates on test-78 (post hoc; App.~\ref{sec:supp}).
 
-\studentreview\textbf{Analysis.} First, on thin, extreme-aspect structures the resize discards information and scoring on a downsampled grid hides the loss. Second, K0's errors suggested targeted sampling, yet \emph{uniform} native patch fine-tuning fixed as much. The gain is not explained by extra passes alone: the same run with BN in train mode gains nothing (below). Fine-tuning changed several things at once (none ablated in the confirmatory runs): BatchNorm train mode at batch 1 $\to$ frozen statistics; whole images $\to$ $8\times512^2$ crops; no flips $\to$ flips; a fresh optimiser. Tentatively (grade C), about half of the gain matches a class-prior correction, which fine-tuning absorbs; the cause of the rest is not identified. An exploratory probe (Amendments 10/10b; grade C) points to frozen BatchNorm: the same uniform fine-tune (batch-8 crops) with BN in train mode gives 0.8233 / 0.8072 ($-0.09$ / $-1.70$\,pp vs K0; seeds 1/2) versus $+3.79$ / $+3.73$ with BN frozen (declared rule ``frozen BN is necessary'' met). Whole-image batch-1 fine-tuning with frozen BN at a matched pixel budget gives 0.8577 ($+3.34$\,pp; seed 1; seed 2 failed, out of GPU memory) (grade C; the declared rule needs both seeds, so it is not evaluable). With the class-prior result, K0's rare-class under-prediction is plausibly a train/eval BatchNorm mismatch from batch-1 training (hypothesis).
+\textbf{Parameter-efficient adaptation (post hoc; one seed; val only).} Finally, we ask whether the head alone can replace backbone fine-tuning. Training only the A3 head (0.5\% of the 7.76M backbone parameters) on the \emph{original, frozen} K0 with the same recipe reaches 0.8679 (algae 0.825, epiphytes 0.737; $+4.36$\,pp vs K0), above full 600-step fine-tuning (0.8618--0.8621) and level with 2{,}400-step fine-tuning (0.8679--0.8694), though below fine-tuning followed by the head (0.8820/0.8844). Gate saturated ($\gamma\approx0.999$). The parameter-matched plain head (K3-in) on K0 reaches 0.8662, so A3 leads by only $+0.16$\,pp (no CI); most of the gain is shared by both heads. With one seed and val only, this is a promising direction rather than an established result.
+
+\textbf{Analysis.} Fine-tuning changed several things at once (frozen BN statistics, $8\times512^2$ crops, flips, a fresh optimiser). Tentatively, about half of the gain (57\%, also with train-fitted biases) matches a class-prior correction, which fine-tuning absorbs; the cause of the rest is not identified. An exploratory probe suggests a role for frozen BatchNorm: the same uniform fine-tune (batch-8 crops) with BN in train mode gives 0.8233 / 0.8072 ($-0.09$ / $-1.70$\,pp vs K0; seeds 1/2) versus $+3.79$ / $+3.73$ with BN frozen. Whole-image batch-1 fine-tuning with frozen BN gives 0.8577 ($+3.34$\,pp; seed 1 only; not evaluable under the declared two-seed rule). Together with the class-prior result, this suggests that a train/eval BatchNorm mismatch from batch-1 training may contribute to K0's rare-class under-prediction, but only partly: per-image BN statistics at inference recover ${\sim}25\%$ of the fine-tuning gain, and the two low-cost corrections overlap rather than stack (combined 0.805; post hoc; App.~\ref{sec:supp}).
 
 % ===========================================================================
 \section{Conclusion, Future Work and Code}\label{sec:lim}
-\textbf{Test set.} Test-78 is not pristine: in August the original training script scored five $512$ models on it (0.750, 0.792, 0.795, 0.793, 0.779) and the best-scoring one became the initialisation of all later models including K0 (test-based selection of the initialisation); test images appeared in poster figures, and an exploratory colour classifier (no CNN) was trained on 54 of them. No segmentation model was trained or tuned on test; it is scored once, after all val results, on a frozen list, and drove no decision: a weakly biased confirmation.
-\textbf{Noise.} Seeds are few (2--3; ranges, not variances). Runs used different GPU types, so fp16 non-determinism is a minor confound.
-\textbf{Labels.} Each image was annotated once; boundary metrics partly measure agreement with that annotator. \textbf{Scope.} One dataset, three sites, one imaging setup.
+\textbf{Test set.} Test-78 is not pristine: earlier, five $512$ models were scored on it and the best initialised K0. No model was trained or tuned on test; it was scored once on a frozen list after all val results (a weakly biased confirmation).
+\textbf{Noise.} Few seeds (1--3; ranges, not variances); mixed GPU types.
+\textbf{Labels/scope.} One annotator per image; one dataset, three sites, one imaging setup.
 
-\studentreview\textbf{Conclusion.} Native resolution matters here: a perfect $512$ label map scores below the native model (0.815 vs 0.824 val mIoU), and earlier baselines were scored on a different grid. Short native patch fine-tuning adds +3.8\,pp val mIoU (+10.4\,pp algae IoU; replicated on test) with or without class-enriched sampling; frozen BatchNorm appears key (exploratory), and a dilated head adds ${\sim}0.5$\,pp over a matched plain head. Future work: multi-seed BatchNorm ablation; inter-annotator agreement.
-
-Code is available at: \url{https://github.com/pavijain/cs230-eelgrass-segmentation}; a code archive is also submitted on Gradescope.
+\textbf{Conclusion.} On this dataset, four factors account for much of K0's error. \emph{Resolution:} a perfect $512$ label map scores below the native model (0.815 vs 0.824). \emph{Class-score bias:} a train-fitted 3-parameter recalibration reaches 0.8457 (${\sim}57\%$ of the fine-tuning gain). \emph{Normalization:} native patch fine-tuning adds $+3.8$\,pp val and $+4.2$\,pp test mIoU, and in our probes only with frozen BatchNorm; per-image BN statistics recover ${\sim}25\%$ at inference (partial). \emph{Spatial refinement:} a 39k-parameter head adds ${\sim}2$\,pp on the fine-tuned model, the dilated A3 beating a matched plain head on val and (post hoc) test; trained alone on frozen K0 it already exceeds full fine-tuning (0.8679, one seed). Results come from one dataset with 1--3 seeds; future work is multi-seed and test evaluation of direct heads. Code: \url{https://github.com/pavijain/cs230-eelgrass-segmentation}.\label{endbody}
 
 \typeout{BODYEND-PAGE \thepage}
 \section{Contributions}\label{sec:contrib}
 Pavi Jain is the sole student contributor and is responsible for all work and content in this report. We thank Hyun Dong Lee (CS230 mentor) for guidance.
 
-\textbf{Overlap with existing research.} This project is not shared with another class. It overlaps with the author's ongoing research: the eelgrass dataset (collected by the author, unpublished, associated with ongoing publication work) and the original native-resolution U-Net baseline (K0) predate CS230. Everything from the native-resolution evaluation audit onward was done for CS230: the resolution and baseline-lineage diagnosis, error analysis, native patch fine-tuning experiments and controls, recalibration, mechanism probes, refinement heads, analysis and this report.
+\textbf{Overlap with existing research.} This project is not shared with another class. It overlaps with ongoing research by the student: the eelgrass dataset (collected by Pavi Jain; unpublished, associated with ongoing publication work) and the original native-resolution U-Net baseline (K0) predate CS230. Everything from the native-resolution evaluation onward was done for CS230: the resolution and baseline-lineage diagnosis, error analysis, native patch fine-tuning experiments and controls, recalibration, mechanism probes, refinement heads, analysis and this report.
 
 \section{AI Disclosure}
 ChatGPT and Claude Code were used for coding assistance, debugging, technical discussions, and improving writing clarity.
@@ -188,17 +184,63 @@ ChatGPT and Claude Code were used for coding assistance, debugging, technical di
 \textbf{Exploration (full list).} At $512\times512$ input (12 epochs, single seed) the project earlier tried boundary-auxiliary, boundary-weighted (0.5/1.0/2.0), boundary-guided and boundary-multiscale variants, decoder gating (DGM v1/v2), a dual-resolution detail branch, uncertainty-driven refinement and RIFT: best $512$-grid scores 0.789--0.796 vs 0.7937, all within noise. Earlier 40-epoch runs tried class-weighted CE and a ResNet-34 encoder. At native resolution: test-time rescaling, the fine-tuning arms, and four declared frozen-backbone heads (Appendix Fig.~\ref{fig:arch}); only A3 was run (time). The pre-registered train-fitted logit-bias recalibration (M1-train) was run after the main results (below); the cross-fitted val variant (M1-xfit) is reported in the body.
 
 
-\subsection*{Supplementary analyses (Amendment 11, post hoc)}\label{sec:supp}
-These analyses were specified after the confirmatory results and are exploratory (grade C); they change no claim in the body.
+\subsection*{Supplementary analyses (post hoc)}\label{sec:supp}
+These analyses were specified after the confirmatory results and are exploratory; they change no claim in the body.
 
 \textbf{(a) Supplementary test-78 of the backbone and heads.} Outside the frozen list (heads at step 3000; one harness; no decision uses it). mIoU [healthy, background, algae, epiphytes]: backbone R600 s1 0.8656 [.910, .995, .829, .729] (matches the frozen-list score, so the harnesses agree); A3 s1 0.8855 [.922, .995, .851, .775], s2 0.8876 [.923, .995, .853, .780]; K3-in s1 0.8819 [.922, .995, .848, .763], s2 0.8815 [.920, .995, .849, .762]; K2 s1 0.8664. Paired shoot bootstrap (3{,}000 resamples; test sampling only): A3 $-$ K3-in $+0.35$ [$+0.30$, $+0.42$] (s1) and $+0.60$ [$+0.54$, $+0.67$]\,pp (s2); A3 $-$ backbone $+1.99$ / $+2.20$; K3-in $-$ backbone $+1.63$ / $+1.59$; K2 $-$ backbone $+0.08$ [$+0.04$, $+0.13$]. The val ordering and magnitudes replicate on test; the gate is saturated ($\gamma\approx0.99996$ / $0.999999$), so the gain is not attributable to gating.
 
+\textbf{(b) BatchNorm-statistics diagnostic (val, no training).} Evaluating K0 with per-image BN statistics instead of running statistics raises val mIoU from 0.8242 to 0.8336 ($+0.94$\,pp; algae 0.712 $\to$ 0.748, epiphytes 0.691 $\to$ 0.695, healthy 0.899 $\to$ 0.898), whereas the fine-tuned model drops from 0.8618 to 0.7884 (it has adapted to the running statistics). The declared rule (${\geq}0.85$: mismatch explains most; ${\leq}0.83$: it does not) gives a \emph{partial} result: at inference alone, the train/eval BN mismatch accounts for roughly a quarter of the $+3.8$\,pp fine-tuning gain and is not the main explanation by itself. Combining per-image BN statistics with the train-fitted recalibration (no refitting) gives 0.8054 (algae 0.670, healthy 0.877): the two corrections over-correct together rather than stack, plausibly because both shift the same rare-class prior and the biases were fitted under running statistics.
+
 \textbf{(c) M1-train.} Biases fitted on all 379 train images: $b=(-0.8, 0, +1.7, +0.3)$ (healthy, background, algae, epiphytes), almost identical to the val in-sample fit $(-0.8, 0, +1.7, +0.4)$. Val-94 mIoU: K0 0.8242 $\to$ 0.8457 ($+2.15$\,pp; shoot-bootstrap 95\% CI [$+1.89$, $+2.47$], likely under-covering with 24 shoots); per-class IoU healthy 0.899 $\to$ 0.902, background 0.994 $\to$ 0.994, algae 0.712 $\to$ 0.782, epiphytes 0.692 $\to$ 0.705; area ratio algae 0.792 $\to$ 1.006, epiphytes 0.932 $\to$ 1.044, healthy 1.036 $\to$ 0.978. K0 under-segments algae equally on train (area ratio 0.78), so the pre-registered concern that a train fit would under-correct did not materialise. Train-fitted recalibration uses no val labels, so it is deployable, and recovers ${\approx}57\%$ of the fine-tuning gain, as M1-xfit did (one deterministic fit). Not done: M1 on the fine-tuned model with train-fitted biases (no train cache).
+
+\textbf{Test-time rescaling.} K0 on inputs rescaled by 0.5 / 0.75 / 1.25 scores 0.684 / 0.772 / 0.796 val mIoU, all below 0.824.
+
+\textbf{Test-set history.} Before this project, test images also appeared in poster figures and were used by an exploratory colour classifier (no CNN).
+
+\textbf{(d) Boundary band vs interior (val only).} For every model 98--99\% of misclassified val pixels lie in the 3-px band around GT class boundaries (11\% of pixels); interior IoU is already 98.9--99.7\%. Band mIoU: K0 64.5, FT (R600 s1) 71.0, A3 74.1 / 74.4 (s1/s2), K3-in 74.5 (s1; the s2 logit cache is truncated, so it is excluded). Band algae IoU rises 48.4 $\to$ 67.5 from K0 to FT, consistent with the class-prior account. Of the FT $\to$ head error reduction, 98--100\% is in the band in absolute count, but A3 removes similar \emph{fractions} of band and interior errors (14--16\% vs 16--20\%), so this is not evidence of a boundary-specific mechanism; K3-in s1 slightly increases interior errors. Band errors may partly reflect annotation uncertainty at edges.
+
+\textbf{(e) Accuracy vs complexity.} Val mIoU at the last step, the pre-declared primary checkpoint (val was only monitored at $K$ fixed steps per run); GPU times from logs (rough); inference latency not measured.
+\begin{center}\small
+\begin{tabular}{lrrr}
+\toprule
+Model & Trainable params & Training compute & Val mIoU \\
+\midrule
+K0 (existing U-Net) & 0 new (7.76M) & -- & 0.8242 \\
+K0 + M1-train (train-fitted) & 3 & CPU fit & 0.8457 \\
+K0 + M1-xfit (val labels) & 3 & CPU ${\sim}4$\,min & 0.8456 \\
+FT R600 / U600 & 7.76M & 95--182\,s & 0.8615--0.8621 \\
+FT R2400 & 7.76M & 246--262\,s & 0.8679--0.8694 \\
+FT + K2 head & 132 & 315\,s & 0.8628 \\
+FT + K3-in head & 39{,}428 & 396\,s & 0.8785 / 0.8782 \\
+FT + A3 head & 39{,}271 & 393--456\,s & 0.8820 / 0.8844 \\
+K0 + K3-in head (direct, 1 seed) & 39{,}428 & -- & 0.8662 \\
+K0 + A3 head (direct, 1 seed) & 39{,}271 & -- & 0.8679 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{center}\includegraphics[width=0.62\linewidth]{figures/fig_complexity.pdf}\\{\small Accuracy vs adaptation complexity (val; heads on FT: 2 seeds each; diamonds: heads trained directly on frozen K0, 1 seed). Dashed: K0. Filled: incremental trainable parameters; hollow: total including the 7.76M fine-tuned backbone.}\end{center}
+Head times exclude the ${\sim}100$\,s backbone fine-tune. All of (d)--(e) is post hoc, val only, 1--2 seeds.
+
 
 \begin{figure}[h]
   \centering
-  \includegraphics[width=\linewidth]{figures/fig1_architecture.pdf}
-  \caption{Frozen native-resolution U-Net (grey) and the four declared refinement heads (colour): native-colour residual (A1), input-scale attention (A2$'$), full-resolution thin-structure branch that edits only rare-class logits (A3), and image-level context (A5). All add a zero-initialised residual to the frozen logits. Only A3 (with its matched control K3-in) is part of the confirmation set reported here; A1, A2$'$ and A5 were not run (time). The output overlay shows a prediction of the native U-Net (illustration).}
+  \begin{tikzpicture}[font=\footnotesize, node distance=4mm and 6mm,
+    blk/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, inner sep=3pt},
+    frz/.style={blk, fill=gray!15},
+    hd/.style={blk, fill=violet!12, draw=violet!70!black},
+    ctl/.style={blk, fill=teal!10, draw=teal!60!black},
+    ar/.style={-{Latex[length=2mm]}, thick}]
+    \node[blk] (x) {Native image $x$\\(full resolution)};
+    \node[frz, right=of x] (u) {Frozen U-Net\\K0 or fine-tuned FT\\(7.76M params)};
+    \node[blk, right=of u] (z) {Logits $z$\\(4 classes)};
+    \node[hd, below=8mm of u, xshift=-14mm] (a3) {\textbf{A3} (39{,}271 params): $1{\times}1$ stem on $[x,e_1,d_1]$\\4 residual $3{\times}3$ blocks, dilation 1,2,4,8 (RF 31\,px)\\zero-init $\Delta$, gate $\gamma$; edits algae, epiphyte only};
+    \node[ctl, right=4mm of a3] (k3) {\textbf{K3-in} control (39{,}428 params)\\stem on $[x,e_1,d_1,z]$, 4 plain $3{\times}3$\\blocks (RF 9\,px); edits all 4 logits};
+    \node[blk, right=of z] (y) {$z'_c = z_c + \gamma\,\Delta_c$\\$\rightarrow$ argmax};
+    \draw[ar] (x) -- (u); \draw[ar] (u) -- (z); \draw[ar] (z) -- (y);
+    \draw[ar, violet!70!black] (u.south) -- node[left, font=\scriptsize]{$e_1,d_1$} (a3.north -| u.south);
+    \draw[ar] (k3.north -| y.south) -- node[right, font=\scriptsize, align=left]{$\Delta$ from A3\\or K3-in} (y.south);
+  \end{tikzpicture}
+  \caption{Evaluated models. The native-resolution U-Net (grey) is frozen: either the original K0 or the patch fine-tuned FT. A trainable residual head reads the image and the first encoder/decoder features ($e_1,d_1$) at native resolution and adds a zero-initialised correction to the frozen logits, so training starts exactly at the backbone's prediction. A3 (purple) and its parameter-matched plain control K3-in (teal) are trained separately (K3-in has no gate, $\gamma=1$); K2 (not shown) retrains only the final $1{\times}1$ layer (132 parameters). The A3 gate saturated ($\gamma\approx1$) in every run.}
   \label{fig:arch}
 \end{figure}
 

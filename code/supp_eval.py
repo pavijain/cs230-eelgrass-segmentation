@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Amendment 11 (a)+(b) supplementary, post-hoc evaluations (PI, 2026-12-04).
+"""Amendment 11 (a)+(b) supplementary, post-hoc evaluations (2026-12-04).
 
 (a) --mode heads_test : test-78, FT backbone (ft_R600_s1/last.pt) alone and + each head at step 3000 (resume.pt,
     asserted step == 3000), one harness (train_heads.evaluate: full image, pad16, fp16 autocast). POST HOC, outside the
@@ -36,7 +36,7 @@ def pooled(per_img):
 
 
 @torch.no_grad()
-def eval_unet(net, data, device, bn_mode):
+def eval_unet(net, data, device, bn_mode, bias=None):
     net.eval()
     if bn_mode == "per_image":
         for m in net.modules():
@@ -49,7 +49,10 @@ def eval_unet(net, data, device, bn_mode):
         xp, h, w = TH.pad16(x)
         with TH.autocast(device):
             out = net(xp)
-        pred = out[..., :h, :w].float().argmax(1)[0].cpu().numpy()
+        z = out[..., :h, :w].float()
+        if bias is not None:
+            z = torch.log_softmax(z, 1) + torch.tensor(bias, device=z.device).view(1, 4, 1, 1)
+        pred = z.argmax(1)[0].cpu().numpy()
         per_img[k] = np.bincount(m.astype(np.int64).ravel() * 4 + pred.ravel(), minlength=16).reshape(4, 4)
     net.eval()
     return per_img
@@ -57,7 +60,7 @@ def eval_unet(net, data, device, bn_mode):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["heads_test", "bn_diag"], required=True)
+    ap.add_argument("--mode", choices=["heads_test", "bn_diag", "bn_m1"], required=True)
     ap.add_argument("--out", default="/scratch/users/pavijain/cs230_final/results/supp_a11")
     ap.add_argument("--workers", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", 2)))
     ap.add_argument("--limit", type=int, default=0, help="smoke only")
@@ -92,6 +95,21 @@ def main():
             res[key] = {"miou": met["miou"], "iou": met["iou"], "resume_step": step, **diag}
             arrs[key] = pi
             print(key, step, met, diag, flush=True)
+        res["filenames"] = list(fns)
+    elif a.mode == "bn_m1":
+        # Amendment 12(c): train-fitted M1 bias (calib, fitted on train-379 with running statistics), not refitted
+        B = [-0.8, 0.0, 1.7, 0.3]
+        fns = split["val"][: a.limit or None]
+        res["n_images"] = len(fns); res["bias"] = B
+        data = TP.load_many(fns, a.workers)
+        from train_unet import UNet
+        net = UNet(n_classes=4, base=32); TP.load_init(net, str(TP.INIT)); net = net.to(device)
+        for mode, bias in (("eval", None), ("eval", B), ("per_image", None), ("per_image", B)):
+            pi = eval_unet(net, data, device, mode, bias)
+            mi, iou = pooled(pi)
+            key = f"K0_{mode}" + ("_M1train" if bias else "")
+            res[key] = {"miou": mi, "iou": iou}; arrs[key] = pi
+            print(key, mi, iou, flush=True)
         res["filenames"] = list(fns)
     else:
         fns = split["val"][: a.limit or None]

@@ -1,13 +1,13 @@
 #!/usr/bin/env python
-"""Aggregate fusion.py result JSONs according to agent_reports/worker3/FUSION_PREREG.md (Amendment 1).
+"""Aggregate fusion.py result JSONs (exploratory; not evaluated in the report).
 
 PRIMARY : tag 'g05'   (highres_native + highres_scale0.5), D cross-fitted (5-fold, draw 0) vs B.
 SECONDARY (Holm, 5): 'b512', 'u40', 'tta', 'g075', 'g125'.
 Test statistic: one-sided bootstrap p = P_boot(Δ ≤ 0) from fusion.py's site-stratified shoot bootstrap.
 
-Usage: python fusion_report.py --dir agent_reports/worker3 [--alpha 0.05]
+Usage: python fusion_report.py --dir results/fusion [--alpha 0.05]
 Expects <dir>/<tag>_results.json produced by:  fusion.py --tag <tag> --aux-cache <...>
-Commands (cache names per worker1, 2026-12-04):
+Commands :
   g05 : --aux-cache highres_scale0.5          g075: --aux-cache highres_scale0.75     g125: --aux-cache highres_scale1.25
   b512: --aux-cache baseline512_512squash     u40 : --aux-cache unet40any_512squash
   tta : --aux-cache hires_native,hires_hflip,hires_vflip   (TTA = mean over {id,h,v} views, as evaluate.py --tta)
@@ -49,7 +49,7 @@ def holm(pvals, alpha):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dir", default=str(Path.home() / "research_lab/cs230_final/agent_reports/worker3"))
+    ap.add_argument("--dir", default="results/fusion")
     ap.add_argument("--alpha", type=float, default=0.05)
     a = ap.parse_args()
     d = Path(a.dir)
@@ -72,7 +72,7 @@ def main():
                      "oracle_img": r["oracle_UPPER_BOUNDS"]["per_image_select_A_or_B"]["miou"],
                      "oracle_px": r["oracle_UPPER_BOUNDS"]["per_pixel_either_correct"]["miou"],
                      "ties": r.get("argmax_ties")}
-    out = {"prereg": "agent_reports/worker3/FUSION_PREREG.md (Amendment 1)", "alpha": a.alpha}
+    out = {"prereg": "fusion preregistration (not included)", "alpha": a.alpha}
     if PRIMARY in rows:
         p = rows[PRIMARY]
         out["primary"] = {**p, "significant_one_sided": p["p_one_sided"] <= a.alpha}

@@ -8,7 +8,7 @@ Layout: /scratch/users/pavijain/cs230_final/cache/<name>/ + manifest.json.
   native views   : <stem>_logits.npy float16 [4,H,W] LOGITS (P0 default; exact copy of the fp16-autocast output on
                    CUDA) -> probs = softmax(float32(logits)); load_logits() returns them directly (finite log-probs).
   other native   : <stem>.npy float16 [4,H,W] softmax, or legacy/aux <stem>.npz with q uint8 [4,H,W].
-                   Dequantisation of uint8 (PI/adversary-a rule, used for EVERY u8 source): p = (q + 0.5) / 256,
+                   Dequantisation of uint8 (used for EVERY u8 source): p = (q + 0.5) / 256,
                    renormalised over classes. This avoids log(0); argmax ties from rounding can remain.
 """
 from pathlib import Path

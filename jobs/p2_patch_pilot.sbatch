@@ -1,5 +1,5 @@
 #!/bin/bash
-# CS230 final / worker2: 1-task PILOT (R arm, seed 0, 600 steps, evals at 0/300/600). PREPARED, NOT SUBMITTED.
+# CS230 final: 1-task PILOT (R arm, seed 0, 600 steps, evals at 0/300/600). 
 # Purpose: measure s/step, eval s, load s, GPU memory on a real GPU before fixing --steps for the array.
 # Outputs go to runs/pilot_R_s0 (never mixed with main runs; pilot val numbers are not used for any decision).
 #SBATCH --job-name=p2_pilot

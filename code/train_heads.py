@@ -1,15 +1,15 @@
 #!/usr/bin/env python
-"""Frozen-backbone refinement-head harness (owner: worker3). EVAL_PROTOCOL Amendments 4-7, ARCH_PLAN declared settings.
+"""Frozen-backbone refinement-head harness EVAL_PROTOCOL Amendments 4-7 declared settings.
 
 Backbone: unet_higher_resolution_model/best.pt (md5 25e95e54...), strict load, eval mode, no grad, fp16 autocast on CUDA.
 FrozenUNet re-implements train_unet.UNet.forward and returns {x, e1, e2, e3, e4, b, d4, d3, d2, d1, z}
 (selftest: z == UNet.forward(x) exactly).
-Data / R sampler / loss: imported from train_patches.py (worker2; read-only; its md5 is recorded in config.json), so heads
+Data / R sampler / loss: imported from train_patches.py (read-only; its md5 is recorded in config.json), so heads
 train on exactly the same patch distribution and loss (CE + 0.5 soft Dice with ignore) as the patch arms.
 Context-margin crops: each training sample is a (P+2M)^2 canvas centred on the sampler's P x P patch; pixels outside the image
 are 0 (the U-Net's own zero padding) and the loss is computed on the inner P x P only (margin and outside-image = IGNORE).
 M = smallest of {32, 64, 128} whose inner-patch argmax(z) agrees with full-image argmax(z) on >= 99.9% of pixels on 2 train
-images (guide check; run by --stage bench or --stage mcheck, written to <runs>/margin.json, read by stages P and F).
+images (check; run by --stage bench or --stage mcheck, written to <runs>/margin.json, read by stages P and F).
 Optimiser: AdamW(lr 1e-3, wd 1e-2) over requires_grad params only; 100-step linear warm-up, cosine to 0; GradScaler.
 Stages:   bench : 200 steps per head, step-0 gate eval only, timing backbone forward vs head fwd+bwd (cuda-synchronised).
           P     : 1,000 steps, evals {500, 1000} (+ step-0 gate), seed given (pilot, Amendment 7).
@@ -139,7 +139,7 @@ def _a4(**kw):
 
 
 class _K3InA3Fallback(nn.Module):
-    """INTERIM K3-in(A3) (until worker1's controls.py): A3's inputs [x, e1, d1], A3's trunk (1x1 stem + residual dilated
+    """INTERIM K3-in(A3) (superseded by heads/controls.py): A3's inputs [x, e1, d1], A3's trunk (1x1 stem + residual dilated
     3x3 blocks d=1,2,4,8 -> 31 px receptive field), a plain zero-init 1x1 output on all 4 classes; no gate, no branch.
     hidden is chosen so that params are within 10% of A3 (checked in --stage selftest)."""
     name = "k3_a3_fallback"
@@ -178,7 +178,7 @@ HEADS = {
 
 
 def register_controls():
-    """worker1's code/heads/controls.py contract: CONTROLS = {name: (ctor, kwargs, needs, trainable, identity)};
+    """code/heads/controls.py contract: CONTROLS = {name: (ctor, kwargs, needs, trainable, identity)};
     ctor(backbone=FrozenUNet, **kwargs) -> nn.Module with forward(x, feats) -> z'."""
     try:
         from heads import controls  # type: ignore
@@ -278,7 +278,7 @@ def prepare_g(bb, train, train_fns, device, bb_md5):
     return g, mu, sd
 
 
-# ============================================================ margin check (guide)
+# ============================================================ margin check
 @torch.no_grad()
 def margin_check(bb, train, sampler, device, P, n_img=2, n_patch=16, rng=None):
     """Agreement of argmax z on the inner P x P between canvas-with-margin and full-image inference."""
@@ -574,7 +574,7 @@ def main():
     ap.add_argument("--log_every", type=int, default=50)
     ap.add_argument("--workers", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", 2)))
     ap.add_argument("--cpu", action="store_true")
-    ap.add_argument("--backbone", default=str(TP.INIT), help="frozen backbone state_dict (PI 2026-12-04, Amendment 8.6)")
+    ap.add_argument("--backbone", default=str(TP.INIT), help="frozen backbone state_dict (EVAL_PROTOCOL Amendment 8.6)")
     ap.add_argument("--gate_miou", type=float, default=None, help="expected step-0 val mIoU of --backbone (required if not the default)")
     a = ap.parse_args()
     torch.set_num_threads(a.workers)

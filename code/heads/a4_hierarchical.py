@@ -1,4 +1,4 @@
-"""A4 — Hierarchical biological-surface head (PI). Frozen-backbone refinement module.
+"""A4 — Hierarchical biological-surface head Frozen-backbone refinement module. EXPLORATORY: implemented, not evaluated in the report.
 
 Label tree (classes: 0 healthy, 1 background, 2 algae, 3 other epiphyte):
     pixel -> background (1) | blade

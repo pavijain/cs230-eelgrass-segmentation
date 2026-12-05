@@ -1,0 +1,11 @@
+# Python 3.12 (tested with 3.12.1)
+# PyTorch CUDA 12.4 build:
+#   pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0
+numpy==2.2.6
+scipy==1.14.1
+pandas==3.0.5
+pillow==10.4.0
+matplotlib==3.11.1
+# Optional (one registry entry in code/models_registry.py only)
+segmentation_models_pytorch==0.5.0

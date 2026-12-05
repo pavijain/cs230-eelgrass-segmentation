@@ -1,6 +1,6 @@
 #!/bin/bash
-# CS230 final / worker2: native-res patch fine-tuning, arms {U,R} x seeds {0,1}. PREPARED, NOT SUBMITTED.
-# Submit only after human approval (via PI):  sbatch /scratch/users/pavijain/cs230_final/jobs/p2_patch.sbatch
+# CS230 final: native-res patch fine-tuning, arms {U,R} x seeds {0,1}. 
+# Submit:  sbatch /scratch/users/pavijain/cs230_final/jobs/p2_patch.sbatch
 # task 0: U s0 | 1: R s0 | 2: U s1 | 3: R s1   (matched: 6000 steps x 8 x 512^2, 8 candidate evals + step-0 reference)
 #SBATCH --job-name=p2_patch
 #SBATCH --partition=gpu

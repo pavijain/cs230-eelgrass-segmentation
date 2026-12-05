@@ -1,7 +1,7 @@
 #!/bin/bash
-# P0a-v2 (PI fix 2026-12-04: split.csv has CRLF line endings -> 0 images staged in 54775523; strip \r)
-# P0a (worker1): acceptance tests + priority caches. Card: ~/research_lab/cs230_final/experiments/jobs/worker1_P0.md
-# Order (PI): high-res native val cache + acceptance -> 512 baseline (+acceptance) -> unet_40ep_anygpu
+# P0a-v2 (fix 2026-12-04: split.csv has CRLF line endings -> 0 images staged in 54775523; strip \r)
+# P0a : acceptance tests + priority caches.
+# Order : high-res native val cache + acceptance -> 512 baseline (+acceptance) -> unet_40ep_anygpu
 #             -> high-res flip views (cached) -> high-res TRAIN cache.  Aborts (exit 3) if an acceptance test fails.
 #SBATCH --job-name=cs230-p0a-eval
 #SBATCH --partition=serc,gpu
@@ -41,12 +41,12 @@ $EV --data-root "$DATA" --models highres --modes native --cache \
 $EV --data-root "$DATA" --models baseline512 --modes 512squash --cache --accept 0.793667 2e-3 grid512
 # 3. Original 512-only CS230 U-Net
 $EV --data-root "$DATA" --models unet40any --modes 512squash --cache
-# 4. High-res flip views (single views, flipped back; worker3 candidate F)
+# 4. High-res flip views (single views, flipped back)
 $EV --data-root "$DATA" --models highres --modes native_hflip native_vflip native_hvflip --cache
-# 5. High-res TRAIN-379 cache (adversary-b correction head). One sequential read from $HOME; confusion-only metrics.
+# 5. High-res TRAIN-379 cache (correction head). One sequential read from $HOME; confusion-only metrics.
 $EV --data-root "$EEL" --split train --metrics conf --models highres --modes native --cache
 
-DEST="$HOME/research_lab/cs230_final/agent_reports/worker1/p0_eval"; mkdir -p "$DEST"
+DEST="$HOME/research_lab/cs230_final/results/p0_eval"; mkdir -p "$DEST"
 for d in "$OUT"/*/; do t=$(basename "$d"); mkdir -p "$DEST/$t"; cp "$d/summary.json" "$d/per_image.csv" "$DEST/$t/" 2>/dev/null || true; done
 grep -h "^RESULT\|^ACCEPTANCE" /scratch/users/pavijain/cs230_final/logs/p0a_eval-$SLURM_JOB_ID.out > "$DEST/RESULTS_p0a.txt" || true
 du -sh "$CACHE"/hires_* "$CACHE"/baseline512_up "$CACHE"/unet_40ep_anygpu "$OUT" || true

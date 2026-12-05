@@ -10,6 +10,42 @@ There are four classes: 0 healthy blade, 1 background (lightbox), 2 algae, 3 oth
 **The dataset is unpublished and is NOT included** in this repository. That covers images, masks, annotations and
 split files. Model checkpoints, logit caches and logs are not included either.
 
+## What is and is not included
+
+Included: training/evaluation code, Slurm job scripts, method/protocol documents, the report LaTeX source, and
+aggregate results (`results/aggregate_results.md`). Not included: images, masks, annotations, split files, model
+checkpoints, logit caches, logs, and data-derived figures. The dataset is unpublished and was collected by the author.
+
+## Results summary
+
+Validation mIoU at the last step (two values = two seeds); full table in `results/aggregate_results.md`.
+
+| Model | Val mIoU | Test mIoU |
+|---|---|---|
+| K0 (high-res U-Net, native inference) | 0.8242 | 0.8240 |
+| FT + K2 (retrain final 1x1 only, 132 params) | 0.8628 | 0.8664 (post hoc) |
+| Train-fitted recalibration on K0 | 0.8457 | - |
+| Full fine-tune, 600 steps (7.76M params) | 0.8618 / 0.8621 | 0.8656 / 0.8658 |
+| Full fine-tune, 2400 steps | 0.8694 / 0.8679 | 0.8730 / 0.8714 |
+| FT + A3 head | 0.8820 / 0.8844 | 0.8855 / 0.8876 (post hoc) |
+| FT + K3-in (matched control) | 0.8785 / 0.8782 | 0.8819 / 0.8815 (post hoc) |
+| A3 head on frozen K0 (39,271 params; seed 1, step 3000) | 0.8679 | - (val only) |
+| K3-in head on frozen K0 (39,428 params; seed 1, step 3000) | 0.8662 | - (val only) |
+
+
+## Evaluation limitations
+
+- Seed is the unit of replication, and there are few seeds (1-3 per configuration). Refinement heads were trained on a
+  single fine-tuned backbone seed.
+- Bootstrap confidence intervals resample val/test images only; they do not capture training variance. The validation
+  set has only 24 shoots.
+- The 78-image test set was scored once for the fine-tuned models under a frozen protocol
+  (`methods/TEST78_FROZEN_LIST.md`). Head test results were computed post hoc and are supplementary.
+- The direct A3-head-on-frozen-K0 result is a single seed, validation only, and was added late.
+- A3 and K3-in differ jointly in receptive field, rare-class-only editing and gating. The gate saturated (gamma ~ 1),
+  so no claim is made about gating.
+- No claim is made about generalization beyond this dataset.
+
 ## Repository layout
 
 | Path | Contents |
@@ -21,18 +57,20 @@ split files. Model checkpoints, logit caches and logs are not included either.
 | `code/registry_ft.py` | Registers the native fine-tuned checkpoints (arms R/U, seeds) used in the final tables. |
 | `code/train_patches.py` | Native-resolution fine-tuning of the high-res U-Net. Arms C (whole images), U (uniform 512x512 patches) and R (patches centred 40% on healthy blade, 60% on rare-class boundary bands and components). The loss is CE + 0.5 soft Dice and training uses AdamW with fp16 AMP. |
 | `code/train_heads.py` | Harness for frozen-backbone refinement heads: context-margin crops, training, and validation. |
-| `code/heads/` | Head architectures: `a2_gated_multiscale`, `a2p_scale_attention`, `a3_thin_branch`, `a4_hierarchical`, `a5_global_context`, plus `controls` (capacity-matched controls). |
-| `code/infer_multiscale.py`, `code/fusion.py`, `code/fusion_report.py` | Multi-scale inference and fusion of cached predictions. |
+| `code/heads/` | Evaluated heads: `a3_thin_branch` (A3) and `controls` (K3-in matched plain head, K2 final-layer retrain). The modules `a2_gated_multiscale`, `a2p_scale_attention`, `a4_hierarchical` and `a5_global_context` are exploratory designs that were implemented but **not evaluated** in the report; they stay in this package only because the head registry in `train_heads.py` imports them by name. |
+| `code/exploratory/`, `jobs/exploratory/` | Exploratory code **not used for any reported result**: multi-scale inference, fusion of cached predictions, and the script for an earlier architecture overview figure. |
+| `results/aggregate_results.md` | Aggregate (non-per-image) results table. |
+| `requirements.txt` | Pinned Python dependencies. |
 | `code/compare.py`, `code/supp_eval.py`, `code/report_tables.py` | Seed-level comparisons, supplementary evaluation, and the LaTeX/markdown tables in the report. |
 | `code/analysis/` | Boundary-band error analysis, fine-tuning, mechanism and test-set tables, and the qualitative figure. |
-| `code/fig0_resolution.py`, `code/fig1_architecture.py`, `code/make_qual_figure.py` | Report figures. |
-| `jobs/*.sbatch` | Slurm job scripts used on Stanford's Sherlock cluster (GPU partition). `jobs/submitted_snapshots/` keeps the exact versions of two scripts as they were submitted. |
-| `methods/` | Evaluation protocol with dated amendments (`EVAL_PROTOCOL.md`), preregistration (`PREREG_M1_logit_bias.md`), architecture plan, A5 head formulation, and the frozen test-set model list. |
+| `code/fig0_resolution.py`, `code/make_qual_figure.py`, `code/analysis/qual_fig.py` | Report figures (the architecture diagram is drawn in TikZ inside `report/main.tex`). |
+| `jobs/*.sbatch` | Slurm job scripts used on Stanford's Sherlock cluster (GPU partition).  |
+| `methods/` | Evaluation protocol with dated amendments (`EVAL_PROTOCOL.md`), preregistration (`PREREG_M1_logit_bias.md`), and the frozen test-set model list. These are verbatim, append-only records written during the project and are kept unedited. |
 | `report/` | LaTeX source of the final report (`main.tex`, `refs.bib`, `nips_2017.sty`, `figures/`). |
 
 ## Environment
 
-- Python 3.12 (Sherlock: `module load python/3.12.1`), PyTorch 2.6 with CUDA. Mixed precision is fp16 autocast.
+- See `requirements.txt`. Python 3.12 (Sherlock: `module load python/3.12.1`), PyTorch 2.6 with CUDA. Mixed precision is fp16 autocast.
 - Imports used: `torch`, `numpy`, `scipy`, `pandas`, `PIL` (Pillow), `matplotlib`, `segmentation_models_pytorch`
   (only for one optional registry entry), plus the standard library (`argparse`, `json`, `csv`, `hashlib`, `pathlib`,
   `concurrent`, ...).

@@ -19,7 +19,7 @@ from matplotlib.colors import ListedColormap  # noqa: E402
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle, Circle, Arc, Patch  # noqa: E402
 from PIL import Image  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import cache_io  # noqa: E402
 from models_registry import EEL  # noqa: E402
 from make_qual_figure import CLASS_COLORS, CLASS_LABELS  # noqa: E402

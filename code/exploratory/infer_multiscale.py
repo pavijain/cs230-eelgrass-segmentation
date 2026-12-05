@@ -1,10 +1,10 @@
 #!/usr/bin/env python
-"""High-res model at a reduced input scale (candidate G, worker3). VAL-94 ONLY.
+"""High-res model at a reduced input scale (exploratory; not evaluated in the report). VAL-94 ONLY.
 
 For scale s: image -> PIL BILINEAR resize to (round(W*s), round(H*s)) -> zero-pad to /16 -> logits ->
 crop -> bilinear upsample (align_corners=False) to native HxW -> softmax.
 Optional --tta: mean softmax over {id, hflip, vflip} (same as evaluate.py).
-Reuses worker1's evaluate.py (ValSet, Runner, to_tensor), models_registry and metrics, so per-image rows
+Reuses evaluate.py (ValSet, Runner, to_tensor), models_registry and metrics, so per-image rows
 and the cache format are identical to evaluate.py:
   results: <out>/highres_scale<s>[_tta]/{per_image.csv, components.csv.gz, summary.json}
   cache  : <cache-dir>/highres_scale<s>[_tta]/<stem>.npz with uint8 q[4,H,W] = round(255*prob)  (read by cache_io)
@@ -22,8 +22,8 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import evaluate as E  # noqa: E402  (worker1 harness; main() is guarded)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import evaluate as E  # noqa: E402  (main() is guarded)
 import metrics as M  # noqa: E402
 from models_registry import MODELS, load_model  # noqa: E402
 
@@ -35,7 +35,7 @@ def scaled_probs(runner, img, s, tta):
     try:
         return _scaled_whole(runner, small, H, W, tta), 0
     except torch.OutOfMemoryError:
-        # fallback: worker1's tiled inference (default tile 1024x2048, overlap 128) at the scaled resolution,
+        # fallback: evaluate.py's tiled inference (default tile 1024x2048, overlap 128) at the scaled resolution,
         # softmax probs blended, then probs bilinearly upsampled to native. Flagged per image (oom_fallback=1).
         torch.cuda.empty_cache()
         p = runner.tiled(small, tta, 1024, 2048, 128)
@@ -68,7 +68,7 @@ def main():
     ap.add_argument("--data-root", default=str(E.EEL), help="dir with images/ and masks/ (staged copy in jobs)")
     ap.add_argument("--cache", action="store_true")
     ap.add_argument("--cache-dir", default="/scratch/users/pavijain/cs230_final/cache")
-    ap.add_argument("--out", default="/scratch/users/pavijain/cs230_final/results_worker3")
+    ap.add_argument("--out", default="results/multiscale")
     a = ap.parse_args()
     if a.threads:
         torch.set_num_threads(a.threads)

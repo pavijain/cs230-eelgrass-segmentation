@@ -1,7 +1,7 @@
 #!/bin/bash
-# P0a-v2 (PI fix 2026-12-04: split.csv has CRLF line endings -> 0 images staged in 54775523; strip \r)
-# P0a (worker1): acceptance tests + priority caches. Card: ~/research_lab/cs230_final/experiments/jobs/worker1_P0.md
-# Order (PI): high-res native val cache + acceptance -> 512 baseline (+acceptance) -> unet_40ep_anygpu
+# P0a-v2 (fix 2026-12-04: split.csv has CRLF line endings -> 0 images staged in 54775523; strip \r)
+# P0a : acceptance tests + priority caches.
+# Order : high-res native val cache + acceptance -> 512 baseline (+acceptance) -> unet_40ep_anygpu
 #             -> high-res flip views (cached) -> high-res TRAIN cache.  Aborts (exit 3) if an acceptance test fails.
 #SBATCH --job-name=cs230-test78
 #SBATCH --partition=serc,gpu

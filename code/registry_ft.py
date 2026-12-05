@@ -1,4 +1,4 @@
-"""PI 2026-12-04 (Amendment 8): fine-tuned high-res U-Nets from train_patches.py; PRIMARY checkpoint = last.pt (no selection)."""
+"""(EVAL_PROTOCOL Amendment 8) fine-tuned high-res U-Nets from train_patches.py; PRIMARY checkpoint = last.pt (no selection)."""
 from models_registry import _unet
 
 _RUNS = "/scratch/users/pavijain/cs230_final/runs"

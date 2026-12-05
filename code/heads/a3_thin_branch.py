@@ -1,5 +1,5 @@
-"""A3 — Full-resolution thin-structure / small-component branch with a learned override gate (adversary-a).
-Frozen-backbone refinement module (methods/ARCH_PLAN.md). Classes: 0 healthy, 1 background, 2 algae, 3 other epiphyte.
+"""A3 — Full-resolution thin-structure / small-component branch with a learned override gate.
+Frozen-backbone refinement module. Classes: 0 healthy, 1 background, 2 algae, 3 other epiphyte.
 
     h      = Branch([x, e1, d1])        full resolution, NO downsampling: 1x1 stem -> 4 residual dilated 3x3 convs
                                         (dilation 1,2,4,8; 32 ch); receptive field 31 px at native resolution
@@ -7,7 +7,7 @@ Frozen-backbone refinement module (methods/ARCH_PLAN.md). Classes: 0 healthy, 1 
     gamma  = sigmoid(W_g [h, z])         1 channel, per-pixel override gate in [0, 1]
     z'_c   = z_c + gamma * Delta_c       for c in {2, 3};   z'_c = z_c for c in {0, 1}
 
-Motivation (agent_reports/adversary_a/A3_formulation.md): the high-res model's residual error is concentrated in
+Motivation: the high-res model's residual error is concentrated in
 thin/small rare-class structures (5-25 px epi components: recall .35; algae area ratio .79), which the backbone's
 deep features smooth over; a shallow full-res branch with access to native colour (x) and first-level features (e1)
 targets exactly those, and the gate restricts edits to where the branch is useful.

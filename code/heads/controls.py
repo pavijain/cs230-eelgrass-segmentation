@@ -1,6 +1,6 @@
-"""Matched controls for the frozen-backbone refinement heads (methods/ARCH_PLAN.md; PI spec 2026-12-04). Owner: worker1.
+"""Matched controls for the frozen-backbone refinement heads (see methods/EVAL_PROTOCOL.md).
 
-Contract (worker3's code/train_heads.py):
+Contract (code/train_heads.py):
     CONTROLS = {name: (ctor, kwargs, needs, trainable, identity_at_init)}
     ctor(**kwargs), or ctor(backbone=FrozenUNet, **kwargs) if the ctor declares `backbone`;
     module.forward(x, feats) -> z' (N,4,H,W); feats: x,e1..e4,b,d4..d1,z (+ "ms" for A2'-type, "g" for A5-type).
@@ -14,7 +14,7 @@ k3_a3   K3-in(A3): A3's inputs + gate input [x, e1, d1, z] -> 1x1 stem (32) -> 4
         (dilated large-RF full-res branch + gate + rare-class-only edit) from "a full-res conv head on the same inputs".
 k3_a5   K3-in(A5): GlobalContextHead(use_global=False, conv_ch=146): same local conv on [d1, z] without the global
         descriptor/FiLM/bias pathway, widened to 48,038 params (A5 = 48,040). RF 3 px.
-k3_a2p  K3-in(A2'): worker3's K3InA2p (heads/a2p_scale_attention.py): plain conv on the concatenated 3-scale
+k3_a2p  K3-in(A2'): K3InA2p (heads/a2p_scale_attention.py): plain conv on the concatenated 3-scale
         [z_s, d1_s] -> zero-init residual on z_1; 4,889 params (A2' = 5,220). Needs "ms".
 All controls: no normalisation layers; exact identity at init (zero-initialised last layer, or for k2 the copied
 backbone weights).

@@ -1,4 +1,4 @@
-"""A5 — Global-context-conditioned correction head (PI). Frozen-backbone refinement module.
+"""A5 — Global-context-conditioned correction head Frozen-backbone refinement module. EXPLORATORY: implemented, not evaluated in the report.
 
 Motivation: the high-res model's under-segmentation of algae/epiphytes is systematic but varies per image
 (INDEX 19); a frozen U-Net with a bottleneck receptive field << the ~7000 px blade cannot condition its local
